@@ -2,17 +2,19 @@
 import {
   daysFrom,
   formatDate,
+  isOnShownCalendars,
   monthGrid,
   startOfWeek,
   stepAnchor,
   viewRange,
   type CalendarView,
+  type ItemWithLinks,
   type Occurrence,
 } from "@ourly/core";
 import { setCompleted, useClient, useOccurrences } from "@ourly/data";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ItemEditor, type EditorTarget } from "@/components/ItemEditor";
 import { MonthGrid } from "@/components/MonthGrid";
 import { TimeGrid } from "@/components/TimeGrid";
@@ -27,6 +29,20 @@ export default function PlannerPage() {
   const [view, setView] = useState<CalendarView>("week");
   const [anchor, setAnchor] = useState(() => new Date());
   const [hidden, setHidden] = useState<Set<string>>(new Set());
+  // Remember which calendars are switched off on this device.
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("ourly.hiddenCalendars") ?? "[]");
+      if (Array.isArray(saved)) setHidden(new Set(saved.filter((x) => typeof x === "string")));
+    } catch {}
+  }, []);
+  const toggleCalendar = (id: string) =>
+    setHidden((h) => {
+      const n = new Set(h);
+      if (n.has(id)) n.delete(id); else n.add(id);
+      localStorage.setItem("ourly.hiddenCalendars", JSON.stringify([...n]));
+      return n;
+    });
   const [editor, setEditor] = useState<EditorTarget | null>(null);
   // Phones show one at a time (calendar or to-dos); wider screens show both side by side.
   const [showTodos, setShowTodos] = useState(true);
@@ -47,10 +63,13 @@ export default function PlannerPage() {
     () =>
       occurrences.filter((o) => {
         if (o.item.parent_id) return false; // subtasks live under their parent
-        const cals = o.item.calendar_ids.length ? o.item.calendar_ids : app.personalCalendar ? [app.personalCalendar.id] : [];
-        return cals.some((id) => !hidden.has(id));
+        return isOnShownCalendars(o.item.calendar_ids, hidden, app.personalCalendar?.id);
       }),
     [occurrences, hidden, app.personalCalendar],
+  );
+  const showTask = useCallback(
+    (item: ItemWithLinks) => isOnShownCalendars(item.calendar_ids, hidden, app.personalCalendar?.id),
+    [hidden, app.personalCalendar],
   );
 
   const unknownTypes = useMemo(() => {
@@ -113,7 +132,7 @@ export default function PlannerPage() {
             const on = !hidden.has(c.id);
             return (
               <button key={c.id}
-                onClick={() => setHidden((h) => { const n = new Set(h); if (on) n.add(c.id); else n.delete(c.id); return n; })}
+                onClick={() => toggleCalendar(c.id)} aria-pressed={on}
                 className={`rounded-full border px-2 py-0.5 ${on ? "border-accent bg-accent-soft text-accent" : "border-line-strong text-ink-muted"}`}>
                 {c.kind === "family" ? "👪 " : ""}{c.name}
               </button>
@@ -142,7 +161,7 @@ export default function PlannerPage() {
         </div>
         {showTodos && (
           <aside className="w-full shrink-0 border-l border-line bg-surface-muted/40 sm:w-80 lg:w-96" aria-label="To-dos">
-            <TodoPanel app={app} onEdit={setEditor} />
+            <TodoPanel app={app} onEdit={setEditor} show={showTask} />
           </aside>
         )}
       </div>

@@ -67,3 +67,13 @@ export function formatTime(date: Date, tz: string): string {
 export function formatDate(date: Date, tz: string, opts: Intl.DateTimeFormatOptions): string {
   return new Intl.DateTimeFormat("en-US", { timeZone: tz, ...opts }).format(date);
 }
+
+/**
+ * Calendar filter: an item stays visible only while every calendar it is on is shown,
+ * so switching a calendar off always removes everything on it. Items with no calendar
+ * count as being on `fallbackId` (the viewer's personal calendar).
+ */
+export function isOnShownCalendars(calendarIds: readonly string[], hidden: ReadonlySet<string>, fallbackId?: string): boolean {
+  const ids = calendarIds.length ? calendarIds : fallbackId ? [fallbackId] : [];
+  return ids.every((id) => !hidden.has(id));
+}

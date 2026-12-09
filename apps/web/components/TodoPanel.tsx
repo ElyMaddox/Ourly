@@ -41,10 +41,15 @@ interface MoveState {
   over: UrgencyLevel | null;
 }
 
-export function TodoPanel({ app, onEdit }: { app: AppData; onEdit: (target: EditorTarget) => void }) {
+export function TodoPanel({ app, onEdit, show }: {
+  app: AppData;
+  onEdit: (target: EditorTarget) => void;
+  /** Calendar filter from the planner; to-dos on hidden calendars are left out. */
+  show?: (item: ItemWithLinks) => boolean;
+}) {
   const sb = useClient();
   const qc = useQueryClient();
-  const { groups, archived, isLoading } = useTodos(app.me?.archive_after_days ?? 3);
+  const { groups, archived, isLoading } = useTodos(app.me?.archive_after_days ?? 3, show);
   const [title, setTitle] = useState("");
   const [urgency, setNewUrgency] = useState<UrgencyLevel>(3);
   const [showArchive, setShowArchive] = useState(false);

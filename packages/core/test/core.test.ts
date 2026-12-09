@@ -19,6 +19,7 @@ import {
   type Item,
   type ItemType,
   type ItemWithLinks,
+  isOnShownCalendars,
 } from "../src";
 
 const TZ = "America/Chicago";
@@ -297,5 +298,18 @@ describe("to-do progress", () => {
   it("shows a finished to-do as full", () => {
     expect(shownProgress({ progress: 30, completed_at: null })).toBe(30);
     expect(shownProgress({ progress: 30, completed_at: "2026-12-08T12:00:00Z" })).toBe(100);
+  });
+});
+
+describe("calendar filter", () => {
+  const hidden = new Set(["fam"]);
+  it("hides an item when any of its calendars is switched off", () => {
+    expect(isOnShownCalendars(["me", "fam"], hidden)).toBe(false);
+    expect(isOnShownCalendars(["me"], hidden)).toBe(true);
+    expect(isOnShownCalendars(["me", "fam"], new Set())).toBe(true);
+  });
+  it("treats calendar-less items as on the fallback calendar", () => {
+    expect(isOnShownCalendars([], new Set(["me"]), "me")).toBe(false);
+    expect(isOnShownCalendars([], hidden, "me")).toBe(true);
   });
 });

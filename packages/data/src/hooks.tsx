@@ -6,6 +6,7 @@ import {
   type DateRange,
   type Item,
   type ItemType,
+  type ItemWithLinks,
 } from "@ourly/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
@@ -91,13 +92,21 @@ export function useOccurrences(range: DateRange) {
   return { ...q, occurrences };
 }
 
-export function useTodos(archiveAfterDays: number) {
+export function useTodos(archiveAfterDays: number, show?: (item: ItemWithLinks) => boolean) {
   const sb = useClient();
   const q = useQuery({ queryKey: keys.tasks, queryFn: () => api.fetchTasks(sb) });
-  const grouped = useMemo(
-    () => groupTodos(q.data ?? [], new Date(), archiveAfterDays),
-    [q.data, archiveAfterDays],
-  );
+  const grouped = useMemo(() => {
+    const all = q.data ?? [];
+    if (!show) return groupTodos(all, new Date(), archiveAfterDays);
+    // Filter top-level tasks; subtasks follow their top-level ancestor.
+    const byId = new Map(all.map((t) => [t.id, t]));
+    const rootOf = (t: ItemWithLinks) => {
+      let r = t;
+      for (let i = 0; r.parent_id && byId.has(r.parent_id) && i < 50; i++) r = byId.get(r.parent_id)!;
+      return r;
+    };
+    return groupTodos(all.filter((t) => show(rootOf(t))), new Date(), archiveAfterDays);
+  }, [q.data, archiveAfterDays, show]);
   return { ...q, ...grouped };
 }
 
