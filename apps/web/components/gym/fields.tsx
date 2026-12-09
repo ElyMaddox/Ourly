@@ -41,7 +41,7 @@ export function CommitField<T>({
     <input
       aria-label={label}
       inputMode={inputMode}
-      className={`w-full rounded-md border border-line-strong bg-white px-2 py-1 text-center text-sm tabular-nums outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 ${className}`}
+      className={`w-full rounded-md border border-line-strong bg-surface px-2 py-1 text-center text-sm tabular-nums outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 ${className}`}
       placeholder={placeholder}
       value={text}
       onChange={(e) => setText(e.target.value)}
@@ -75,7 +75,7 @@ export function Modal({ onClose, children, wide }: { onClose: () => void; childr
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 sm:items-center sm:p-4" onClick={onClose}>
       <div
         role="dialog"
-        className={`flex max-h-[90vh] w-full flex-col rounded-t-xl bg-white shadow-xl sm:rounded-xl ${wide ? "max-w-2xl" : "max-w-lg"}`}
+        className={`flex max-h-[90vh] w-full flex-col rounded-t-xl bg-surface shadow-xl sm:rounded-xl ${wide ? "max-w-2xl" : "max-w-lg"}`}
         onClick={(e) => e.stopPropagation()}
       >
         {children}

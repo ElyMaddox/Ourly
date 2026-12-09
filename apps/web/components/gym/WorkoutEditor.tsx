@@ -341,7 +341,7 @@ function ExerciseCard({
           const prev = s.is_warmup ? undefined : working[n - 1];
           return (
             <div key={s.id}
-              className={`${GRID} rounded-md px-1 py-1 ${s.done ? "bg-green-50" : ""}`}
+              className={`${GRID} rounded-md px-1 py-1 ${s.done ? "bg-[color-mix(in_srgb,#16a34a_12%,transparent)]" : ""}`}
               style={gridVars}>
               <button
                 className={`rounded-md py-1 text-center text-sm font-semibold ${s.is_warmup ? "text-amber-600" : "text-ink"} hover:bg-surface-muted`}

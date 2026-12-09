@@ -68,7 +68,7 @@ export default function GymPage() {
         <div className="flex gap-0.5 rounded-lg bg-surface-muted p-0.5">
           {TABS.map((t) => (
             <button key={t.id} onClick={() => { setTab(t.id); if (t.id === "workouts") openWorkout(null); }}
-              className={`rounded-md px-3 py-1 text-sm font-medium ${tab === t.id ? "bg-white shadow-sm" : "text-ink-muted"}`}>
+              className={`rounded-md px-3 py-1 text-sm font-medium ${tab === t.id ? "bg-surface shadow-sm" : "text-ink-muted"}`}>
               {t.label}
             </button>
           ))}

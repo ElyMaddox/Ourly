@@ -66,21 +66,21 @@ export function LineChart({ points, unitLabel }: { points: ChartPoint[]; unitLab
         onTouchStart={(e) => onMove(e.touches[0]!.clientX)} onTouchMove={(e) => onMove(e.touches[0]!.clientX)}>
         {yTicks.map((v) => (
           <g key={v}>
-            <line x1={PAD.left} x2={W - PAD.right} y1={y(v)} y2={y(v)} stroke="#eef0f2" strokeWidth={1} />
+            <line x1={PAD.left} x2={W - PAD.right} y1={y(v)} y2={y(v)} stroke="var(--color-line)" strokeWidth={1} />
             <text x={PAD.left - 8} y={y(v)} dy="0.32em" textAnchor="end" className="fill-ink-muted text-[11px] tabular-nums">{v}</text>
           </g>
         ))}
         <text x={PAD.left - 8} y={PAD.top - 6} textAnchor="end" className="fill-ink-muted text-[10px]">{unitLabel}</text>
         <text x={x(first.t)} y={H - 8} textAnchor={points.length > 1 ? "start" : "middle"} className="fill-ink-muted text-[11px]">{first.label}</text>
         {points.length > 1 && <text x={x(last.t)} y={H - 8} textAnchor="end" className="fill-ink-muted text-[11px]">{last.label}</text>}
-        {h && <line x1={x(h.t)} x2={x(h.t)} y1={PAD.top} y2={H - PAD.bottom} stroke="#9ca3af" strokeWidth={1} strokeDasharray="3 3" />}
+        {h && <line x1={x(h.t)} x2={x(h.t)} y1={PAD.top} y2={H - PAD.bottom} stroke="var(--color-line-strong)" strokeWidth={1} strokeDasharray="3 3" />}
         <path d={path} fill="none" stroke="var(--color-accent)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
         {points.map((p, i) => (
-          <circle key={i} cx={x(p.t)} cy={y(p.y)} r={hover === i ? 5 : 4} fill="var(--color-accent)" stroke="#fff" strokeWidth={2} />
+          <circle key={i} cx={x(p.t)} cy={y(p.y)} r={hover === i ? 5 : 4} fill="var(--color-accent)" stroke="var(--color-surface)" strokeWidth={2} />
         ))}
       </svg>
       {h && (
-        <div className="pointer-events-none absolute top-0 whitespace-nowrap rounded-md border border-line bg-white px-2 py-1 text-xs shadow-sm"
+        <div className="pointer-events-none absolute top-0 whitespace-nowrap rounded-md border border-line bg-surface px-2 py-1 text-xs shadow-sm"
           style={{ left: `${(x(h.t) / W) * 100}%`, transform: `translateX(${x(h.t) > W / 2 ? "-110%" : "10%"})` }}>
           <div className="text-ink-muted">{h.label}</div>
           <div className="font-semibold tabular-nums">{h.value}</div>
