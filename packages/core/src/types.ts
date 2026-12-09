@@ -2,6 +2,8 @@
 
 export type UUID = string;
 
+export type WeightUnit = "lb" | "kg";
+
 export interface Profile {
   id: UUID;
   display_name: string;
@@ -12,6 +14,8 @@ export interface Profile {
   archive_after_days: number;
   /** Color theme key, see packages/theme. */
   theme: string;
+  /** Unit GymView shows weights in; distances follow (lb → miles, kg → km). */
+  weight_unit: WeightUnit;
 }
 
 export interface Family {

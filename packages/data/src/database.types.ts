@@ -32,6 +32,42 @@ export type Database = {
         };
         Relationships: [];
       };
+      exercises: {
+        Row: {
+          created_at: string;
+          equipment: string | null;
+          id: string;
+          key: string | null;
+          kind: Database["public"]["Enums"]["exercise_kind"];
+          muscle_group: string;
+          name: string;
+          notes: string | null;
+          owner_id: string | null;
+        };
+        Insert: {
+          created_at?: string;
+          equipment?: string | null;
+          id?: string;
+          key?: string | null;
+          kind?: Database["public"]["Enums"]["exercise_kind"];
+          muscle_group?: string;
+          name: string;
+          notes?: string | null;
+          owner_id?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          equipment?: string | null;
+          id?: string;
+          key?: string | null;
+          kind?: Database["public"]["Enums"]["exercise_kind"];
+          muscle_group?: string;
+          name?: string;
+          notes?: string | null;
+          owner_id?: string | null;
+        };
+        Relationships: [];
+      };
       families: {
         Row: {
           created_at: string;
@@ -270,6 +306,7 @@ export type Database = {
           theme: string;
           time_zone: string;
           week_start: number;
+          weight_unit: string;
         };
         Insert: {
           archive_after_days?: number;
@@ -280,6 +317,7 @@ export type Database = {
           theme?: string;
           time_zone?: string;
           week_start?: number;
+          weight_unit?: string;
         };
         Update: {
           archive_after_days?: number;
@@ -290,6 +328,7 @@ export type Database = {
           theme?: string;
           time_zone?: string;
           week_start?: number;
+          weight_unit?: string;
         };
         Relationships: [];
       };
@@ -335,6 +374,93 @@ export type Database = {
         };
         Relationships: [];
       };
+      workout_sets: {
+        Row: {
+          created_at: string;
+          distance_m: number | null;
+          done: boolean;
+          duration_sec: number | null;
+          exercise_id: string;
+          id: string;
+          is_warmup: boolean;
+          position: number;
+          reps: number | null;
+          rpe: number | null;
+          set_number: number;
+          user_id: string;
+          weight_kg: number | null;
+          workout_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          distance_m?: number | null;
+          done?: boolean;
+          duration_sec?: number | null;
+          exercise_id: string;
+          id?: string;
+          is_warmup?: boolean;
+          position?: number;
+          reps?: number | null;
+          rpe?: number | null;
+          set_number?: number;
+          user_id?: string;
+          weight_kg?: number | null;
+          workout_id: string;
+        };
+        Update: {
+          created_at?: string;
+          distance_m?: number | null;
+          done?: boolean;
+          duration_sec?: number | null;
+          exercise_id?: string;
+          id?: string;
+          is_warmup?: boolean;
+          position?: number;
+          reps?: number | null;
+          rpe?: number | null;
+          set_number?: number;
+          user_id?: string;
+          weight_kg?: number | null;
+          workout_id?: string;
+        };
+        Relationships: [];
+      };
+      workouts: {
+        Row: {
+          created_at: string;
+          ended_at: string | null;
+          id: string;
+          item_id: string | null;
+          notes: string | null;
+          started_at: string;
+          title: string;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          ended_at?: string | null;
+          id?: string;
+          item_id?: string | null;
+          notes?: string | null;
+          started_at?: string;
+          title?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Update: {
+          created_at?: string;
+          ended_at?: string | null;
+          id?: string;
+          item_id?: string | null;
+          notes?: string | null;
+          started_at?: string;
+          title?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: { [_ in never]: never };
     Functions: {
@@ -344,6 +470,7 @@ export type Database = {
     };
     Enums: {
       calendar_kind: "personal" | "family";
+      exercise_kind: "strength" | "bodyweight" | "cardio" | "timed";
       family_role: "owner" | "member";
     };
     CompositeTypes: { [_ in never]: never };

@@ -8,3 +8,4 @@ export * from "./urgency";
 export * from "./colors";
 export * from "./todos";
 export * from "./calendar";
+export * from "./gym";
