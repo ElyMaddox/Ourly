@@ -274,7 +274,11 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
     await qc.invalidateQueries({ queryKey: ["items"] });
   }
 
-  const canDelete = item && item.created_by === app.me?.id;
+  // Same rule as the database: the creator, or anyone in a family whose calendar it's on.
+  // Subtasks follow their parent, which the editor already let us open.
+  const canDelete = !!item && (
+    item.created_by === app.me?.id || !!item.parent_id || item.calendar_ids.some((id) => app.familyCalendarIds.has(id))
+  );
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/30 sm:items-center sm:p-4" onClick={onClose}>
