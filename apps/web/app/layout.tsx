@@ -4,6 +4,7 @@ import { DEFAULT_THEME, themeCss, themeFor, themes } from "@ourly/theme";
 import "./globals.css";
 import { Providers } from "./providers";
 import { THEME_STORAGE_KEY } from "@/lib/theme";
+import { Analytics } from "@vercel/analytics/next";
 
 const figtree = Figtree({ subsets: ["latin"], variable: "--font-figtree", display: "swap" });
 const bricolage = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-bricolage", display: "swap", weight: ["500", "600", "700"] });
@@ -30,6 +31,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body>
         <Providers>{children}</Providers>
+        <Analytics />
       </body>
     </html>
   );
