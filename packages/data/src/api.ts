@@ -287,6 +287,11 @@ export async function setProgress(sb: OurlyClient, id: string, progress: number)
   check(await sb.from("items").update({ progress: clampProgress(progress) }).eq("id", id));
 }
 
+/** Move a to-do to another urgency tier. */
+export async function setUrgency(sb: OurlyClient, id: string, urgency: number) {
+  check(await sb.from("items").update({ urgency }).eq("id", id));
+}
+
 export async function setCompleted(sb: OurlyClient, item: Item, done: boolean, originalStart?: Date) {
   const completed_at = done ? new Date().toISOString() : null;
   if (item.rrule && originalStart) {

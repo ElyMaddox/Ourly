@@ -1,11 +1,14 @@
 "use client";
 /**
- * The to-do list, shown beside the calendar. Each row is a progress bar:
- * the row fills left to right as the to-do moves along. Drag or tap the
- * strip along the bottom of a row to set how far along it is.
+ * The to-do list, shown beside the calendar.
+ *  - Each row is a progress bar: it fills left to right as the to-do moves along.
+ *    Drag the bar along the bottom of a row (or press arrow keys on it) to set progress.
+ *  - Drag a row by its grip (⋮⋮) into another urgency tier to change its urgency.
+ * Both update the list instantly and save in the background.
  */
 import {
   URGENCY_LEVELS,
+  clampProgress,
   formatDate,
   formatTime,
   progressAt,
@@ -15,9 +18,9 @@ import {
   type TodoNode,
   type UrgencyLevel,
 } from "@ourly/core";
-import { createItem, scheduleItem, setCompleted, setProgress, useClient, useTodos } from "@ourly/data";
+import { createItem, keys, scheduleItem, setCompleted, setProgress, setUrgency, useClient, useTodos } from "@ourly/data";
 import { useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Avatar } from "./Avatar";
 import type { EditorTarget } from "./ItemEditor";
 import type { AppData } from "@/lib/useAppData";
@@ -28,6 +31,14 @@ interface Actions {
   schedule: (i: ItemWithLinks) => void;
   unschedule: (i: ItemWithLinks) => void;
   progress: (i: ItemWithLinks, value: number) => void;
+  startMove: (i: ItemWithLinks, e: React.PointerEvent) => void;
+}
+
+interface MoveState {
+  item: ItemWithLinks;
+  x: number;
+  y: number;
+  over: UrgencyLevel | null;
 }
 
 export function TodoPanel({ app, onEdit }: { app: AppData; onEdit: (target: EditorTarget) => void }) {
@@ -35,10 +46,23 @@ export function TodoPanel({ app, onEdit }: { app: AppData; onEdit: (target: Edit
   const qc = useQueryClient();
   const { groups, archived, isLoading } = useTodos(app.me?.archive_after_days ?? 3);
   const [title, setTitle] = useState("");
-  const [urgency, setUrgency] = useState<UrgencyLevel>(3);
+  const [urgency, setNewUrgency] = useState<UrgencyLevel>(3);
   const [showArchive, setShowArchive] = useState(false);
+  const [move, setMove] = useState<MoveState | null>(null);
+  const moveRef = useRef<MoveState | null>(null);
 
-  const refresh = () => qc.invalidateQueries({ queryKey: ["items"] });
+  const refresh = () => qc.invalidateQueries({ queryKey: keys.items });
+
+  /** Change one task in the cached list right away, then save. */
+  async function optimistic(id: string, patch: Partial<ItemWithLinks>, save: () => Promise<unknown>) {
+    await qc.cancelQueries({ queryKey: keys.tasks });
+    qc.setQueryData<ItemWithLinks[]>(keys.tasks, (old) => old?.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+    try {
+      await save();
+    } finally {
+      void refresh();
+    }
+  }
 
   async function quickAdd(e: React.FormEvent) {
     e.preventDefault();
@@ -48,21 +72,61 @@ export function TodoPanel({ app, onEdit }: { app: AppData; onEdit: (target: Edit
     await refresh();
   }
 
+  // Dragging a row between urgency tiers (mouse and touch).
+  useEffect(() => {
+    if (!move) return;
+    const tierAt = (x: number, y: number): UrgencyLevel | null => {
+      const el = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-urgency]");
+      return el ? (Number(el.dataset.urgency) as UrgencyLevel) : null;
+    };
+    const onMove = (e: PointerEvent) => {
+      const next = { ...moveRef.current!, x: e.clientX, y: e.clientY, over: tierAt(e.clientX, e.clientY) };
+      moveRef.current = next;
+      setMove(next);
+    };
+    const onUp = () => {
+      const m = moveRef.current;
+      moveRef.current = null;
+      setMove(null);
+      if (m?.over && m.over !== (m.item.urgency ?? 3)) {
+        void optimistic(m.item.id, { urgency: m.over }, () => setUrgency(sb, m.item.id, m.over!));
+      }
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [move !== null]);
+
   const actions: Actions = {
-    toggle: async (item) => { await setCompleted(sb, item, !item.completed_at); await refresh(); },
+    toggle: (item) => {
+      const done = !item.completed_at;
+      void optimistic(item.id, { completed_at: done ? new Date().toISOString() : null }, () => setCompleted(sb, item, done));
+    },
     open: (item) => onEdit({ mode: "edit", item }),
     schedule: (item) => onEdit({ mode: "edit", item, focusSchedule: true }),
     unschedule: async (item) => { await scheduleItem(sb, item.id, null, null); await refresh(); },
-    progress: async (item, value) => { await setProgress(sb, item.id, value); await refresh(); },
+    progress: (item, value) => void optimistic(item.id, { progress: value }, () => setProgress(sb, item.id, value)),
+    startMove: (item, e) => {
+      e.preventDefault();
+      const m = { item, x: e.clientX, y: e.clientY, over: (item.urgency ?? 3) as UrgencyLevel };
+      moveRef.current = m;
+      setMove(m);
+    },
   };
 
   return (
-    <div className="flex h-full flex-col">
+    <div className={`flex h-full flex-col ${move ? "cursor-grabbing select-none" : ""}`}>
       <form onSubmit={quickAdd} className="flex items-center gap-2 border-b border-line p-2">
         <input className="input min-w-0 flex-1" placeholder="Add a to-do…" value={title} onChange={(e) => setTitle(e.target.value)} />
         <div className="flex gap-1">
           {URGENCY_LEVELS.map((u) => (
-            <button type="button" key={u.level} title={u.label} aria-label={`Urgency: ${u.label}`} onClick={() => setUrgency(u.level)}
+            <button type="button" key={u.level} title={u.label} aria-label={`Urgency: ${u.label}`} onClick={() => setNewUrgency(u.level)}
               className={`h-5 w-5 rounded-full border-2 ${urgency === u.level ? "scale-110" : "opacity-40"}`}
               style={{ background: u.color, borderColor: urgency === u.level ? "#1f2328" : u.color }} />
           ))}
@@ -73,23 +137,32 @@ export function TodoPanel({ app, onEdit }: { app: AppData; onEdit: (target: Edit
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
         {isLoading && <p className="text-sm text-ink-muted">Loading…</p>}
 
-        <div className="space-y-4">
-          {groups.map((g) => (
-            <section key={g.urgency.level}>
-              <h2 className="mb-1.5 flex items-center gap-2 text-sm font-semibold">
-                <span className="h-3 w-3 rounded-full" style={{ background: g.urgency.color }} />
-                {g.urgency.label}
-                <span className="font-normal text-ink-muted">{g.todos.filter((t) => !t.item.completed_at).length}</span>
-              </h2>
-              {g.todos.length === 0 ? (
-                <p className="pl-5 text-xs text-ink-muted">Nothing here.</p>
-              ) : (
-                <ul className="overflow-hidden rounded-lg border border-line">
-                  {g.todos.map((t) => <TodoRow key={t.item.id} node={t} app={app} actions={actions} depth={0} />)}
-                </ul>
-              )}
-            </section>
-          ))}
+        <div className="space-y-3">
+          {groups.map((g) => {
+            const isTarget = move?.over === g.urgency.level && move.over !== (move.item.urgency ?? 3);
+            return (
+              <section key={g.urgency.level} data-urgency={g.urgency.level}
+                className="rounded-lg p-1 transition-colors"
+                style={isTarget ? { background: `${g.urgency.color}1f`, outline: `2px dashed ${g.urgency.color}` } : undefined}>
+                <h2 className="mb-1.5 flex items-center gap-2 px-1 text-sm font-semibold">
+                  <span className="h-3 w-3 rounded-full" style={{ background: g.urgency.color }} />
+                  {g.urgency.label}
+                  <span className="font-normal text-ink-muted">{g.todos.filter((t) => !t.item.completed_at).length}</span>
+                </h2>
+                {g.todos.length === 0 ? (
+                  <p className="rounded-md border border-dashed border-line px-3 py-2 text-xs text-ink-muted">
+                    {move ? "Drop here" : "Nothing here."}
+                  </p>
+                ) : (
+                  <ul className="overflow-hidden rounded-lg border border-line">
+                    {g.todos.map((t) => (
+                      <TodoRow key={t.item.id} node={t} app={app} actions={actions} depth={0} moving={move?.item.id === t.item.id} />
+                    ))}
+                  </ul>
+                )}
+              </section>
+            );
+          })}
         </div>
 
         {archived.length > 0 && (
@@ -105,11 +178,21 @@ export function TodoPanel({ app, onEdit }: { app: AppData; onEdit: (target: Edit
           </section>
         )}
       </div>
+
+      {/* The row being dragged follows the pointer. */}
+      {move && (
+        <div className="pointer-events-none fixed z-50 max-w-72 truncate rounded-md border bg-white px-3 py-1.5 text-sm font-medium shadow-lg"
+          style={{ left: move.x + 12, top: move.y - 16, borderColor: urgencyInfo(move.over ?? move.item.urgency).color }}>
+          {move.item.title}
+        </div>
+      )}
     </div>
   );
 }
 
-function TodoRow({ node, app, actions, depth }: { node: TodoNode<ItemWithLinks>; app: AppData; actions: Actions; depth: number }) {
+function TodoRow({ node, app, actions, depth, moving }: {
+  node: TodoNode<ItemWithLinks>; app: AppData; actions: Actions; depth: number; moving?: boolean;
+}) {
   const { item } = node;
   const done = !!item.completed_at;
   const { color, unknown, type } = app.colorFor(item.type_id);
@@ -123,27 +206,45 @@ function TodoRow({ node, app, actions, depth }: { node: TodoNode<ItemWithLinks>;
   const shared = item.calendar_ids.some((id) => app.familyCalendarIds.has(id));
   const assignees = item.assignee_ids.map((id) => app.people.get(id)).filter((p) => !!p);
 
-  // While dragging, show the new value right away; save when the pointer lifts.
+  // Progress drag: follows the pointer smoothly (1% steps), snaps to 5% when released.
   const [dragValue, setDragValue] = useState<number | null>(null);
+  const dragging = useRef(false);
+  const rowRef = useRef<HTMLLIElement>(null);
   const progress = dragValue ?? shownProgress(item);
-  const track = useRef<HTMLDivElement>(null);
-  const valueAt = (clientX: number) => {
-    const r = track.current!.getBoundingClientRect();
-    return progressAt(clientX - r.left, r.width);
+  const rawAt = (clientX: number) => {
+    const r = rowRef.current!.getBoundingClientRect();
+    return Math.min(100, Math.max(0, Math.round(((clientX - r.left) / r.width) * 100)));
   };
-  const commit = (value: number) => {
+  const finish = (clientX: number) => {
+    if (!dragging.current) return;
+    dragging.current = false;
+    const r = rowRef.current!.getBoundingClientRect();
+    const value = progressAt(clientX - r.left, r.width);
     setDragValue(null);
-    if (value !== item.progress) actions.progress(item, value);
+    if (value !== shownProgress(item)) actions.progress(item, value);
   };
 
   return (
     <>
-      <li className="group relative border-b border-line bg-white last:border-b-0">
+      <li ref={rowRef} className={`group relative border-b border-line bg-white last:border-b-0 ${moving ? "opacity-40" : ""}`}>
         {/* The fill: the row itself is the progress bar. */}
-        <div aria-hidden className="pointer-events-none absolute inset-y-0 left-0 transition-[width] duration-200"
+        <div aria-hidden className={`pointer-events-none absolute inset-y-0 left-0 ${dragValue === null ? "transition-[width] duration-200" : ""}`}
           style={{ width: `${progress}%`, background: fill, opacity: done ? 0.08 : 0.16 }} />
 
-        <div className="relative flex items-center gap-3 px-3 py-2 hover:bg-black/[0.02]" style={{ paddingLeft: 12 + depth * 24 }}>
+        <div className="relative flex items-center gap-2 py-2 pr-3" style={{ paddingLeft: 4 + depth * 24 }}>
+          {depth === 0 && !done ? (
+            <button type="button" aria-label={`Move ${item.title} to another urgency`} title="Drag to another urgency"
+              className="flex h-7 w-5 shrink-0 cursor-grab touch-none items-center justify-center rounded text-ink-muted/60 hover:bg-black/5 hover:text-ink-muted active:cursor-grabbing"
+              onPointerDown={(e) => actions.startMove(item, e)}>
+              <svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor" aria-hidden>
+                <circle cx="3" cy="3" r="1.5" /><circle cx="7" cy="3" r="1.5" />
+                <circle cx="3" cy="8" r="1.5" /><circle cx="7" cy="8" r="1.5" />
+                <circle cx="3" cy="13" r="1.5" /><circle cx="7" cy="13" r="1.5" />
+              </svg>
+            </button>
+          ) : (
+            <span className="w-5 shrink-0" />
+          )}
           <input type="checkbox" className="h-4 w-4 shrink-0" checked={done} onChange={() => actions.toggle(item)} aria-label="Done" />
           <button className="min-w-0 flex-1 text-left" onClick={() => actions.open(item)}>
             <span className={`block truncate text-sm ${done ? "text-ink-muted line-through" : "font-medium"}`}>{item.title}</span>
@@ -160,35 +261,41 @@ function TodoRow({ node, app, actions, depth }: { node: TodoNode<ItemWithLinks>;
               {node.children.length > 0 && <span>{node.children.filter((c) => c.item.completed_at).length}/{node.children.length} subtasks</span>}
             </span>
           </button>
-          <span className="w-9 shrink-0 text-right text-xs font-medium tabular-nums" style={{ color: progress > 0 ? fill : undefined }}>
-            {progress > 0 ? `${progress}%` : ""}
+          <span className="w-9 shrink-0 text-right text-xs font-semibold tabular-nums" style={{ color: fill }}>
+            {progress > 0 ? `${dragValue !== null ? clampProgress(progress) : progress}%` : ""}
           </span>
           {assignees.length > 0 && (
             <span className="flex -space-x-1">{assignees.map((p) => <Avatar key={p.id} name={p.display_name} color={p.avatar_color} size={20} />)}</span>
           )}
           {!done && depth === 0 && (
             item.start_at
-              ? <button className="btn-ghost text-xs text-ink-muted opacity-0 group-hover:opacity-100 max-sm:opacity-100" onClick={() => actions.unschedule(item)}>Unschedule</button>
-              : <button className="btn-ghost text-xs text-accent opacity-0 group-hover:opacity-100 max-sm:opacity-100" onClick={() => actions.schedule(item)}>Schedule</button>
+              ? <button className="btn-ghost text-xs text-ink-muted opacity-0 group-hover:opacity-100 max-sm:hidden" onClick={() => actions.unschedule(item)}>Unschedule</button>
+              : <button className="btn-ghost text-xs text-accent opacity-0 group-hover:opacity-100 max-sm:hidden" onClick={() => actions.schedule(item)}>Schedule</button>
           )}
         </div>
 
-        {/* Drag or tap along this strip to set progress. Arrow keys work too. */}
+        {/* Progress handle: a tall, easy-to-grab strip along the bottom of the row. */}
         {!done && (
-          <div ref={track} role="slider" tabIndex={0} aria-label={`Progress for ${item.title}`}
+          <div role="slider" tabIndex={0} aria-label={`Progress for ${item.title}`}
             aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}
-            className="relative h-3 cursor-ew-resize touch-none outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
-            onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setDragValue(valueAt(e.clientX)); }}
-            onPointerMove={(e) => { if (dragValue !== null) setDragValue(valueAt(e.clientX)); }}
-            onPointerUp={(e) => { if (dragValue !== null) commit(valueAt(e.clientX)); }}
-            onPointerCancel={() => setDragValue(null)}
+            title="Drag to set progress"
+            className="relative -mt-1 h-5 cursor-ew-resize touch-none outline-none focus-visible:bg-accent/5"
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              dragging.current = true;
+              setDragValue(rawAt(e.clientX));
+            }}
+            onPointerMove={(e) => { if (dragging.current) setDragValue(rawAt(e.clientX)); }}
+            onPointerUp={(e) => finish(e.clientX)}
+            onLostPointerCapture={(e) => finish(e.clientX)}
             onKeyDown={(e) => {
               const step = e.key === "ArrowRight" || e.key === "ArrowUp" ? 10 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -10 : 0;
-              if (step) { e.preventDefault(); commit(Math.min(100, Math.max(0, progress + step))); }
+              if (step) { e.preventDefault(); actions.progress(item, clampProgress(progress + step)); }
             }}>
-            <div className="absolute inset-x-0 bottom-1 h-1 bg-line" />
-            <div className="absolute bottom-1 left-0 h-1 transition-[width] duration-200" style={{ width: `${progress}%`, background: fill }} />
-            <div className="absolute bottom-0 h-3 w-3 -translate-x-1/2 rounded-full border-2 border-white opacity-0 shadow group-hover:opacity-100 max-sm:opacity-100"
+            <div className="absolute inset-x-0 bottom-2 h-1.5 rounded-full bg-line/80" />
+            <div className={`absolute bottom-2 left-0 h-1.5 rounded-full ${dragValue === null ? "transition-[width] duration-200" : ""}`}
+              style={{ width: `${progress}%`, background: fill }} />
+            <div className={`absolute bottom-[3px] h-4 w-4 -translate-x-1/2 rounded-full border-2 border-white shadow transition-opacity ${dragValue !== null ? "scale-110 opacity-100" : "opacity-0 group-hover:opacity-100 max-sm:opacity-100"}`}
               style={{ left: `${progress}%`, background: fill }} />
           </div>
         )}
