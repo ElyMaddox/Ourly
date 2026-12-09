@@ -77,6 +77,8 @@ export interface Item {
   all_day: boolean;
   due_at: string | null;
   completed_at: string | null;
+  /** How far along a task is, 0-100. */
+  progress: number;
   parent_id: UUID | null;
   rrule: string | null;
   time_zone: string;

@@ -199,7 +199,10 @@ function Block({ occ, app, style, detailed, onOpen, onToggleDone }: {
       className={`absolute z-[1] cursor-pointer overflow-hidden rounded-md border-l-4 px-1.5 py-0.5 text-xs shadow-sm hover:z-[2] hover:shadow ${done ? "opacity-60" : ""}`}
       style={{ ...style, background: tint(color, 0.82), borderColor: color, color: "#1f2328" }}
       title={`${occ.title}${type ? ` · ${type.name}` : ""}${creator ? ` · created by ${creator.display_name}` : ""}`}>
-      <div className="flex items-start gap-1">
+      {occ.item.is_task && !done && occ.item.progress > 0 && (
+        <div aria-hidden className="pointer-events-none absolute inset-y-0 left-0" style={{ width: `${occ.item.progress}%`, background: color, opacity: 0.22 }} />
+      )}
+      <div className="relative flex items-start gap-1">
         {occ.item.is_task && (
           <input type="checkbox" checked={done} onClick={(e) => e.stopPropagation()} onChange={() => onToggleDone(occ)}
             className="mt-0.5 h-3 w-3 shrink-0 accent-current" aria-label="Done" />

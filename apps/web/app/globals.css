@@ -23,3 +23,49 @@ body { color: var(--color-ink); background: #fff; -webkit-font-smoothing: antial
   .label { @apply mb-1 block text-xs font-medium text-ink-muted; }
   .card { @apply rounded-lg border border-line bg-white; }
 }
+
+/* To-do progress slider: a thin bar along the bottom of each row. */
+.progress-slider {
+  appearance: none;
+  height: 10px;
+  margin: 0;
+  background: transparent;
+  cursor: ew-resize;
+}
+.progress-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--fill) var(--pct), var(--color-line) var(--pct));
+}
+.progress-slider::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--fill) var(--pct), var(--color-line) var(--pct));
+}
+.progress-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 999px;
+  background: #fff;
+  border: 2px solid var(--fill);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.progress-slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: #fff;
+  border: 2px solid var(--fill);
+  opacity: 0;
+}
+li:hover .progress-slider::-webkit-slider-thumb,
+.progress-slider:focus-visible::-webkit-slider-thumb { opacity: 1; }
+li:hover .progress-slider::-moz-range-thumb,
+.progress-slider:focus-visible::-moz-range-thumb { opacity: 1; }
+@media (hover: none) {
+  .progress-slider::-webkit-slider-thumb { opacity: 1; }
+  .progress-slider::-moz-range-thumb { opacity: 1; }
+}
