@@ -237,29 +237,48 @@ function TodoRow({ node, app, actions, depth, moving }: {
   const shared = item.calendar_ids.some((id) => app.familyCalendarIds.has(id));
   const assignees = item.assignee_ids.map((id) => app.people.get(id)).filter((p) => !!p);
 
-  // Progress drag: follows the pointer smoothly (1% steps), snaps to 5% when released.
+  // Progress drag: the bar clicks between 5% notches as you drag and stays where you let go.
+  // Pressing doesn't move it; it moves by how far you drag. A tap jumps to the tapped notch.
   const [dragValue, setDragValue] = useState<number | null>(null);
-  const dragging = useRef(false);
+  const drag = useRef<{ x: number; from: number; moved: boolean } | null>(null);
+  const [active, setActive] = useState(false);
   const rowRef = useRef<HTMLLIElement>(null);
-  const progress = dragValue ?? shownProgress(item);
-  const rawAt = (clientX: number) => {
-    const r = rowRef.current!.getBoundingClientRect();
-    return Math.min(100, Math.max(0, Math.round(((clientX - r.left) / r.width) * 100)));
+  const saved = shownProgress(item);
+  const progress = dragValue ?? saved;
+  // Hold the dragged value on screen until the list shows it, so nothing jumps after release.
+  useEffect(() => {
+    if (!drag.current && dragValue !== null && dragValue === saved) setDragValue(null);
+  }, [saved, dragValue]);
+  const width = () => rowRef.current!.getBoundingClientRect().width || 1;
+  const valueAt = (clientX: number) => {
+    const d = drag.current!;
+    if (!d.moved) {
+      if (Math.abs(clientX - d.x) < 4) return d.from;
+      d.moved = true;
+      d.x = clientX; // start counting from here so the bar doesn't leap
+    }
+    return clampProgress(d.from + ((clientX - d.x) / width()) * 100);
   };
   const finish = (clientX: number) => {
-    if (!dragging.current) return;
-    dragging.current = false;
-    const r = rowRef.current!.getBoundingClientRect();
-    const value = progressAt(clientX - r.left, r.width);
-    setDragValue(null);
-    if (value !== shownProgress(item)) actions.progress(item, value);
+    const d = drag.current;
+    if (!d) return;
+    let value: number;
+    if (d.moved) value = valueAt(clientX);
+    else {
+      const r = rowRef.current!.getBoundingClientRect();
+      value = progressAt(clientX - r.left, r.width);
+    }
+    drag.current = null;
+    setActive(false);
+    if (value === saved) setDragValue(null);
+    else { setDragValue(value); actions.progress(item, value); }
   };
 
   return (
     <>
       <li ref={rowRef} className={`group relative border-b border-line bg-surface last:border-b-0 ${moving ? "opacity-40" : ""}`}>
         {/* The fill: the row itself is the progress bar. */}
-        <div aria-hidden className={`pointer-events-none absolute inset-y-0 left-0 ${dragValue === null ? "transition-[width] duration-200" : ""}`}
+        <div aria-hidden className={`pointer-events-none absolute inset-y-0 left-0 ${dragValue === null ? "transition-[width] duration-150" : ""}`}
           style={{ width: `${progress}%`, background: fill, opacity: done ? 0.08 : 0.16 }} />
 
         <div className="relative flex items-center gap-2 py-2 pr-3" style={{ paddingLeft: 4 + depth * 24 }}>
@@ -293,7 +312,7 @@ function TodoRow({ node, app, actions, depth, moving }: {
             </span>
           </button>
           <span className="w-9 shrink-0 text-right text-xs font-semibold tabular-nums" style={{ color: fill }}>
-            {progress > 0 ? `${dragValue !== null ? clampProgress(progress) : progress}%` : ""}
+            {progress > 0 ? `${progress}%` : ""}
           </span>
           {assignees.length > 0 && (
             <span className="flex -space-x-1">{assignees.map((p) => <Avatar key={p.id} name={p.display_name} color={p.avatar_color} size={20} />)}</span>
@@ -313,10 +332,11 @@ function TodoRow({ node, app, actions, depth, moving }: {
             className="relative -mt-1 h-5 cursor-ew-resize touch-none outline-none focus-visible:bg-accent/5"
             onPointerDown={(e) => {
               e.currentTarget.setPointerCapture(e.pointerId);
-              dragging.current = true;
-              setDragValue(rawAt(e.clientX));
+              drag.current = { x: e.clientX, from: progress, moved: false };
+              setDragValue(progress);
+              setActive(true);
             }}
-            onPointerMove={(e) => { if (dragging.current) setDragValue(rawAt(e.clientX)); }}
+            onPointerMove={(e) => { if (drag.current) setDragValue(valueAt(e.clientX)); }}
             onPointerUp={(e) => finish(e.clientX)}
             onLostPointerCapture={(e) => finish(e.clientX)}
             onKeyDown={(e) => {
@@ -324,9 +344,9 @@ function TodoRow({ node, app, actions, depth, moving }: {
               if (step) { e.preventDefault(); actions.progress(item, clampProgress(progress + step)); }
             }}>
             <div className="absolute inset-x-0 bottom-2 h-1.5 rounded-full bg-line/80" />
-            <div className={`absolute bottom-2 left-0 h-1.5 rounded-full ${dragValue === null ? "transition-[width] duration-200" : ""}`}
+            <div className={`absolute bottom-2 left-0 h-1.5 rounded-full ${dragValue === null ? "transition-[width] duration-150" : ""}`}
               style={{ width: `${progress}%`, background: fill }} />
-            <div className={`absolute bottom-[3px] h-4 w-4 -translate-x-1/2 rounded-full border-2 border-surface shadow transition-opacity ${dragValue !== null ? "scale-110 opacity-100" : "opacity-0 group-hover:opacity-100 max-sm:opacity-100"}`}
+            <div className={`absolute bottom-[3px] h-4 w-4 -translate-x-1/2 rounded-full border-2 border-surface shadow transition-opacity ${active ? "scale-110 opacity-100" : "opacity-0 group-hover:opacity-100 max-sm:opacity-100"}`}
               style={{ left: `${progress}%`, background: fill }} />
           </div>
         )}
