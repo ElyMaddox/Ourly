@@ -10,7 +10,7 @@ export function Avatar({ name, color, size = 20, title }: { name: string; color:
   return (
     <span
       title={title ?? name}
-      className="inline-flex shrink-0 items-center justify-center rounded-full font-semibold ring-2 ring-white"
+      className="inline-flex shrink-0 items-center justify-center rounded-full font-semibold ring-2 ring-surface"
       style={{ width: size, height: size, background: color, color: readableTextColor(color), fontSize: Math.max(9, size * 0.42) }}
     >
       {initials(name)}

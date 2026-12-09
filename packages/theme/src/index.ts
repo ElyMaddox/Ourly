@@ -27,3 +27,5 @@ export const fontSize = { xs: 11, sm: 13, md: 15, lg: 18, xl: 24, xxl: 32 } as c
 
 /** Height of one hour in the week and day grids, in px. */
 export const HOUR_HEIGHT = 48;
+
+export * from "./themes";

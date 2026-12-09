@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 import { Avatar } from "@/components/Avatar";
+import { applyTheme } from "@/lib/theme";
 
 const NAV = [
   { href: "/calendar", label: "Planner" },
@@ -16,14 +17,16 @@ function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const profile = useProfile();
   useRealtimeItems();
+  const theme = profile.data?.theme;
+  useEffect(() => { if (theme) applyTheme(theme); }, [theme]);
   return (
     <div className="flex h-full flex-col">
-      <header className="flex items-center gap-1 border-b border-line px-3 py-2 sm:gap-4 sm:px-4">
-        <Link href="/calendar" className="mr-1 text-lg font-bold tracking-tight max-sm:hidden">Ourly</Link>
+      <header className="flex items-center gap-1 border-b border-line bg-surface/70 px-3 py-2 backdrop-blur sm:gap-4 sm:px-4">
+        <Link href="/calendar" className="mr-1 font-display text-xl font-bold tracking-tight text-accent max-sm:hidden">Ourly</Link>
         <nav className="flex gap-0.5 overflow-x-auto">
           {NAV.map((n) => (
             <Link key={n.href} href={n.href}
-              className={`whitespace-nowrap rounded-md px-2 py-1.5 text-sm font-medium sm:px-2.5 ${pathname.startsWith(n.href) ? "bg-accent-soft text-accent" : "text-ink-muted hover:bg-surface-muted"}`}>
+              className={`whitespace-nowrap rounded-md px-2 py-1.5 text-sm font-medium sm:px-2.5 ${pathname.startsWith(n.href) ? "bg-accent-soft font-semibold text-accent" : "text-ink-muted hover:bg-surface-muted hover:text-ink"}`}>
               {n.label}
             </Link>
           ))}

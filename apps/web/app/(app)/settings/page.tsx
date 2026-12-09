@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 import { useAppData } from "@/lib/useAppData";
+import { ThemePicker } from "@/components/ThemePicker";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -72,7 +73,7 @@ export default function SettingsPage() {
 
   useEffect(() => {
     if (me) setForm({ display_name: me.display_name, avatar_color: me.avatar_color, time_zone: me.time_zone, week_start: me.week_start, archive_after_days: me.archive_after_days });
-  }, [me]);
+  }, [me?.id, me?.display_name, me?.avatar_color, me?.time_zone, me?.week_start, me?.archive_after_days]);
 
   const zones = useMemo(() => {
     try {
@@ -99,6 +100,7 @@ export default function SettingsPage() {
   return (
     <div className="mx-auto h-full max-w-2xl space-y-6 overflow-y-auto p-4">
       {error && <p className="rounded-md bg-red-50 p-2 text-sm text-red-700">{error}</p>}
+      <ThemePicker me={me} typeColors={builtIn.map((t) => app.colorFor(t.id).color)} />
       <section className="card space-y-3 p-4">
         <h2 className="font-semibold">Profile</h2>
         <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void guard(async () => {

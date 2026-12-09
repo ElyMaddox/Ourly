@@ -139,7 +139,7 @@ export function TodoPanel({ app, onEdit, show }: {
           {URGENCY_LEVELS.map((u) => (
             <button type="button" key={u.level} title={u.label} aria-label={`Urgency: ${u.label}`} onClick={() => setNewUrgency(u.level)}
               className={`h-5 w-5 rounded-full border-2 ${urgency === u.level ? "scale-110" : "opacity-40"}`}
-              style={{ background: u.color, borderColor: urgency === u.level ? "#1f2328" : u.color }} />
+              style={{ background: u.color, borderColor: urgency === u.level ? "var(--color-ink)" : u.color }} />
           ))}
         </div>
         <button className="btn-primary px-2.5">Add</button>
@@ -212,7 +212,7 @@ export function TodoPanel({ app, onEdit, show }: {
 
       {/* The row being dragged follows the pointer. */}
       {move && (
-        <div className="pointer-events-none fixed z-50 max-w-72 truncate rounded-md border bg-white px-3 py-1.5 text-sm font-medium shadow-lg"
+        <div className="pointer-events-none fixed z-50 max-w-72 truncate rounded-md border bg-surface px-3 py-1.5 text-sm font-medium shadow-lg"
           style={{ left: move.x + 12, top: move.y - 16, borderColor: urgencyInfo(move.over ?? move.item.urgency).color }}>
           {move.item.title}
         </div>
@@ -257,7 +257,7 @@ function TodoRow({ node, app, actions, depth, moving }: {
 
   return (
     <>
-      <li ref={rowRef} className={`group relative border-b border-line bg-white last:border-b-0 ${moving ? "opacity-40" : ""}`}>
+      <li ref={rowRef} className={`group relative border-b border-line bg-surface last:border-b-0 ${moving ? "opacity-40" : ""}`}>
         {/* The fill: the row itself is the progress bar. */}
         <div aria-hidden className={`pointer-events-none absolute inset-y-0 left-0 ${dragValue === null ? "transition-[width] duration-200" : ""}`}
           style={{ width: `${progress}%`, background: fill, opacity: done ? 0.08 : 0.16 }} />
@@ -265,7 +265,7 @@ function TodoRow({ node, app, actions, depth, moving }: {
         <div className="relative flex items-center gap-2 py-2 pr-3" style={{ paddingLeft: 4 + depth * 24 }}>
           {depth === 0 && !done ? (
             <button type="button" aria-label={`Move ${item.title} to another urgency`} title="Drag to another urgency"
-              className="flex h-7 w-5 shrink-0 cursor-grab touch-none items-center justify-center rounded text-ink-muted/60 hover:bg-black/5 hover:text-ink-muted active:cursor-grabbing"
+              className="flex h-7 w-5 shrink-0 cursor-grab touch-none items-center justify-center rounded text-ink-muted/60 hover:bg-ink/5 hover:text-ink-muted active:cursor-grabbing"
               onPointerDown={(e) => actions.startMove(item, e)}>
               <svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor" aria-hidden>
                 <circle cx="3" cy="3" r="1.5" /><circle cx="7" cy="3" r="1.5" />
@@ -326,7 +326,7 @@ function TodoRow({ node, app, actions, depth, moving }: {
             <div className="absolute inset-x-0 bottom-2 h-1.5 rounded-full bg-line/80" />
             <div className={`absolute bottom-2 left-0 h-1.5 rounded-full ${dragValue === null ? "transition-[width] duration-200" : ""}`}
               style={{ width: `${progress}%`, background: fill }} />
-            <div className={`absolute bottom-[3px] h-4 w-4 -translate-x-1/2 rounded-full border-2 border-white shadow transition-opacity ${dragValue !== null ? "scale-110 opacity-100" : "opacity-0 group-hover:opacity-100 max-sm:opacity-100"}`}
+            <div className={`absolute bottom-[3px] h-4 w-4 -translate-x-1/2 rounded-full border-2 border-surface shadow transition-opacity ${dragValue !== null ? "scale-110 opacity-100" : "opacity-0 group-hover:opacity-100 max-sm:opacity-100"}`}
               style={{ left: `${progress}%`, background: fill }} />
           </div>
         )}

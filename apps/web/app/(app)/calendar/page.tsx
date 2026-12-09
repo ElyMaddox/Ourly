@@ -116,7 +116,7 @@ export default function PlannerPage() {
           <div className="inline-flex rounded-md border border-line-strong p-0.5 text-sm">
             {(["day", "week", "month"] as const).map((v) => (
               <button key={v} onClick={() => setView(v)}
-                className={`rounded px-2.5 py-1 capitalize ${view === v ? "bg-accent text-white" : "text-ink-muted"}`}>{v}</button>
+                className={`rounded px-2.5 py-1 capitalize ${view === v ? "bg-accent text-on-accent" : "text-ink-muted"}`}>{v}</button>
             ))}
           </div>
           <button className={showTodos ? "btn border-accent bg-accent-soft text-accent" : "btn"} aria-pressed={showTodos}

@@ -10,6 +10,8 @@ export interface Profile {
   /** 0 = Sunday ... 6 = Saturday */
   week_start: number;
   archive_after_days: number;
+  /** Color theme key, see packages/theme. */
+  theme: string;
 }
 
 export interface Family {

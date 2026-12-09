@@ -6,7 +6,6 @@ import {
   formatTime,
   layoutColumns,
   minutesIntoDay,
-  tint,
   type Occurrence,
 } from "@ourly/core";
 import { HOUR_HEIGHT } from "@ourly/theme";
@@ -197,7 +196,7 @@ function Block({ occ, app, style, detailed, onOpen, onToggleDone }: {
   return (
     <div role="button" tabIndex={0} onClick={() => onOpen(occ)} onKeyDown={(e) => e.key === "Enter" && onOpen(occ)}
       className={`absolute z-[1] cursor-pointer overflow-hidden rounded-md border-l-4 px-1.5 py-0.5 text-xs shadow-sm hover:z-[2] hover:shadow ${done ? "opacity-60" : ""}`}
-      style={{ ...style, background: tint(color, 0.82), borderColor: color, color: "#1f2328" }}
+      style={{ ...style, background: `color-mix(in srgb, ${color} 20%, var(--color-surface))`, borderColor: color, color: "var(--color-ink)" }}
       title={`${occ.title}${type ? ` · ${type.name}` : ""}${creator ? ` · created by ${creator.display_name}` : ""}`}>
       <div className="flex items-start gap-1">
         {occ.item.is_task && (
@@ -237,7 +236,7 @@ export function Chip({ occ, app, onOpen, onToggleDone, compact }: {
     <div role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); onOpen(occ); }}
       onKeyDown={(e) => e.key === "Enter" && onOpen(occ)}
       className={`flex cursor-pointer items-center gap-1 truncate rounded px-1 py-px text-[11px] leading-4 ${done ? "opacity-60" : ""}`}
-      style={due ? { border: `1px dashed ${color}`, background: "#fff" } : { background: tint(color, 0.75) }}>
+      style={due ? { border: `1px dashed ${color}`, background: "var(--color-surface)" } : { background: `color-mix(in srgb, ${color} 27%, var(--color-surface))` }}>
       {occ.item.is_task && onToggleDone ? (
         <input type="checkbox" checked={done} onClick={(e) => e.stopPropagation()} onChange={() => onToggleDone(occ)}
           className="h-3 w-3 shrink-0" aria-label="Done" />

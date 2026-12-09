@@ -277,8 +277,8 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
   const canDelete = item && item.created_by === app.me?.id;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 sm:items-center sm:p-4" onClick={onClose}>
-      <div className="flex max-h-[95vh] w-full max-w-lg flex-col rounded-t-xl bg-white shadow-xl sm:rounded-xl" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/30 sm:items-center sm:p-4" onClick={onClose}>
+      <div className="flex max-h-[95vh] w-full max-w-lg flex-col rounded-t-xl bg-surface shadow-xl sm:rounded-xl" onClick={(e) => e.stopPropagation()}>
         {step === "form" ? (
           <form className="flex min-h-0 flex-col" onSubmit={(e) => { e.preventDefault(); save(); }}>
             <div className="min-h-0 space-y-4 overflow-y-auto p-4">
@@ -338,7 +338,7 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
                 <div className="mb-2 inline-flex rounded-md border border-line-strong p-0.5 text-sm">
                   {([["block", "Time block"], ["due", "Due date"], ["none", "No date"]] as const).map(([k, label]) => (
                     <button type="button" key={k} onClick={() => set("when", k)}
-                      className={`rounded px-2.5 py-1 ${f.when === k ? "bg-accent text-white" : "text-ink-muted"}`}>{label}</button>
+                      className={`rounded px-2.5 py-1 ${f.when === k ? "bg-accent text-on-accent" : "text-ink-muted"}`}>{label}</button>
                   ))}
                 </div>
                 {f.when === "block" && (
@@ -392,7 +392,7 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
                         return (
                           <button type="button" key={i}
                             onClick={() => set("byDay", on ? f.byDay.filter((x) => x !== i) : [...f.byDay, i].sort())}
-                            className={`h-8 w-8 rounded-full text-xs font-semibold ${on ? "bg-accent text-white" : "bg-surface-muted text-ink-muted"}`}>
+                            className={`h-8 w-8 rounded-full text-xs font-semibold ${on ? "bg-accent text-on-accent" : "bg-surface-muted text-ink-muted"}`}>
                             {d}
                           </button>
                         );
