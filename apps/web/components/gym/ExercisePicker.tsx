@@ -1,6 +1,7 @@
 "use client";
 import { MUSCLE_GROUPS, type Exercise } from "@ourly/core";
 import { useMemo, useState } from "react";
+import { ExerciseForm } from "./ExerciseLibrary";
 import { Modal } from "./fields";
 
 /** Search the library and pick an exercise to add to a workout. */
@@ -18,6 +19,7 @@ export function ExercisePicker({
 }) {
   const [q, setQ] = useState("");
   const [group, setGroup] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
 
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -31,6 +33,11 @@ export function ExercisePicker({
   const byId = new Map(exercises.map((e) => [e.id, e]));
   const recent = !q && !group ? recentIds.map((id) => byId.get(id)).filter((e): e is Exercise => !!e).slice(0, 6) : [];
   const groups = MUSCLE_GROUPS.filter((g) => exercises.some((e) => e.muscle_group === g));
+
+  if (creating) {
+    // Make the exercise, then add it straight to the workout.
+    return <ExerciseForm exercise={null} initialName={q.trim()} used={0} onClose={() => setCreating(false)} onSaved={onPick} />;
+  }
 
   return (
     <Modal onClose={onClose}>
@@ -49,6 +56,10 @@ export function ExercisePicker({
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
+        <button onClick={() => setCreating(true)}
+          className="mb-1 flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm font-medium text-accent hover:bg-accent-soft">
+          + Create custom exercise{q.trim() ? ` "${q.trim()}"` : ""}
+        </button>
         {recent.length > 0 && (
           <>
             <p className="px-2 pb-1 pt-1 text-xs font-medium text-ink-muted">Recent</p>
@@ -57,7 +68,7 @@ export function ExercisePicker({
           </>
         )}
         {list.map((e) => <Row key={e.id} e={e} onPick={onPick} />)}
-        {!list.length && <p className="p-4 text-center text-sm text-ink-muted">No match. Add it under Exercises.</p>}
+        {!list.length && <p className="p-4 text-center text-sm text-ink-muted">No match. Use “Create custom exercise” above.</p>}
       </div>
     </Modal>
   );

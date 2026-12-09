@@ -124,7 +124,7 @@ export function WorkoutEditor({
     const text = blocks
       // Count every filled-in set, ticked or not, since this can run before Finish.
       .map((b) => `${exercises.get(b.exercise_id)?.name ?? "Exercise"}: ${describeSets(b.sets.map((x) => ({ ...x, done: true })), unit)}`)
-      .filter((l) => !l.endsWith(": "))
+      .filter((l) => !l.endsWith(": ") && !l.endsWith(": —"))
       .join("\n");
     mPlanner.mutate(
       { workout, calendarId: app.personalCalendar.id, exerciseTypeId: exerciseType?.id ?? null, timeZone: tz, summary: text },

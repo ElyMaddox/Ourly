@@ -38,7 +38,7 @@ export function ExerciseLibrary({
     <div className="mx-auto max-w-3xl space-y-3 p-4">
       <div className="flex gap-2">
         <input className="input" placeholder="Search exercises" value={q} onChange={(e) => setQ(e.target.value)} />
-        <button className="btn-primary whitespace-nowrap" onClick={() => setEditing("new")}>New exercise</button>
+        <button className="btn-primary whitespace-nowrap" onClick={() => setEditing("new")}>+ Custom exercise</button>
       </div>
       <div className="flex flex-wrap gap-1">
         {MUSCLE_GROUPS.filter((g) => exercises.some((e) => e.muscle_group === g)).map((g) => (
@@ -72,7 +72,12 @@ export function ExerciseLibrary({
           </ul>
         </section>
       ))}
-      {!list.length && <p className="p-6 text-center text-sm text-ink-muted">No exercises match.</p>}
+      {!list.length && (
+        <div className="p-6 text-center text-sm text-ink-muted">
+          <p className="mb-2">No exercises match.</p>
+          <button className="btn" onClick={() => setEditing("new")}>+ Create {q.trim() ? `"${q.trim()}"` : "a custom exercise"}</button>
+        </div>
+      )}
 
       {editing && (
         <ExerciseForm exercise={editing === "new" ? null : editing} initialName={editing === "new" ? q : ""}
@@ -82,7 +87,20 @@ export function ExerciseLibrary({
   );
 }
 
-function ExerciseForm({ exercise, initialName, used, onClose }: { exercise: Exercise | null; initialName: string; used: number; onClose: () => void }) {
+/** Create or edit a custom exercise. `onSaved` gets the saved exercise (new ones too). */
+export function ExerciseForm({
+  exercise,
+  initialName,
+  used,
+  onClose,
+  onSaved,
+}: {
+  exercise: Exercise | null;
+  initialName: string;
+  used: number;
+  onClose: () => void;
+  onSaved?: (e: Exercise) => void;
+}) {
   const [f, setF] = useState<ExerciseDraft>({
     name: exercise?.name ?? initialName,
     muscle_group: exercise?.muscle_group ?? "Chest",
@@ -91,9 +109,10 @@ function ExerciseForm({ exercise, initialName, used, onClose }: { exercise: Exer
     notes: exercise?.notes ?? "",
   });
   const [error, setError] = useState<string | null>(null);
-  const save = useGymMutation(async (sb, d: ExerciseDraft) => {
-    if (exercise) await updateExercise(sb, exercise.id, d);
-    else await createExercise(sb, d);
+  const save = useGymMutation(async (sb, d: ExerciseDraft): Promise<Exercise> => {
+    if (!exercise) return createExercise(sb, d);
+    await updateExercise(sb, exercise.id, d);
+    return { ...exercise, ...d, equipment: d.equipment ?? null, notes: d.notes ?? null };
   });
   const remove = useGymMutation(deleteExercise);
 
@@ -102,14 +121,15 @@ function ExerciseForm({ exercise, initialName, used, onClose }: { exercise: Exer
     if (!f.name.trim()) return setError("Give it a name.");
     save.mutate(
       { ...f, name: f.name.trim(), equipment: f.equipment?.trim() || null, notes: f.notes?.trim() || null },
-      { onSuccess: onClose, onError: (err) => setError(err.message) },
+      { onSuccess: (saved) => { onClose(); onSaved?.(saved); }, onError: (err) => setError(err.message) },
     );
   }
 
   return (
     <Modal onClose={onClose}>
       <form className="space-y-3 p-4" onSubmit={submit}>
-        <h2 className="text-lg font-semibold">{exercise ? "Edit exercise" : "New exercise"}</h2>
+        <h2 className="text-lg font-semibold">{exercise ? "Edit exercise" : "New custom exercise"}</h2>
+        {!exercise && <p className="-mt-2 text-sm text-ink-muted">Only you can see your custom exercises.</p>}
         {error && <p className="rounded-md bg-red-50 p-2 text-sm text-red-700">{error}</p>}
         <div>
           <label className="label" htmlFor="ex-name">Name</label>
