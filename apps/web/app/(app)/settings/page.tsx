@@ -21,6 +21,45 @@ function Swatches({ value, onPick }: { value: string; onPick: (c: string) => voi
   );
 }
 
+function ChangePassword() {
+  const [pw, setPw] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (pw !== confirm) return setMsg({ ok: false, text: "Passwords don't match." });
+    setBusy(true);
+    const { error } = await getSupabase().auth.updateUser({ password: pw });
+    setBusy(false);
+    if (error) setMsg({ ok: false, text: error.message });
+    else { setMsg({ ok: true, text: "Password updated." }); setPw(""); setConfirm(""); }
+  }
+
+  return (
+    <section className="card space-y-3 p-4">
+      <h2 className="font-semibold">Change password</h2>
+      <form className="space-y-3" onSubmit={submit}>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label className="label" htmlFor="new-pw">New password</label>
+            <input id="new-pw" type="password" className="input" minLength={8} autoComplete="new-password"
+              value={pw} onChange={(e) => setPw(e.target.value)} required />
+          </div>
+          <div>
+            <label className="label" htmlFor="confirm-pw">Confirm</label>
+            <input id="confirm-pw" type="password" className="input" minLength={8} autoComplete="new-password"
+              value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
+          </div>
+        </div>
+        {msg && <p className={`rounded-md p-2 text-sm ${msg.ok ? "bg-green-50 text-green-800" : "bg-red-50 text-red-700"}`}>{msg.text}</p>}
+        <button className="btn-primary" disabled={busy}>Update password</button>
+      </form>
+    </section>
+  );
+}
+
 export default function SettingsPage() {
   const app = useAppData();
   const sb = useClient();
@@ -147,6 +186,8 @@ export default function SettingsPage() {
           </ul>
         </section>
       )}
+
+      <ChangePassword />
 
       <button className="btn" onClick={() => void getSupabase().auth.signOut()}>Sign out</button>
     </div>
