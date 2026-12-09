@@ -14,6 +14,7 @@ import {
   progressAt,
   resolveTypeColor,
   shownProgress,
+  todosForDay,
   startOfWeek,
   toWall,
   type Item,
@@ -311,5 +312,30 @@ describe("calendar filter", () => {
   it("treats calendar-less items as on the fallback calendar", () => {
     expect(isOnShownCalendars([], new Set(["me"]), "me")).toBe(false);
     expect(isOnShownCalendars([], hidden, "me")).toBe(true);
+  });
+});
+
+describe("todosForDay", () => {
+  const tz = "America/Chicago";
+  const now = new Date("2026-12-09T18:00:00Z"); // noon in Chicago
+  it("keeps only to-dos landing on today, most urgent first", () => {
+    const list = todosForDay([
+      item({ id: "late", is_task: true, urgency: 3, due_at: "2026-12-10T03:00:00Z" }), // 9pm today
+      item({ id: "urgent", is_task: true, urgency: 1, due_at: "2026-12-09T15:00:00Z" }),
+      item({ id: "sub", is_task: true, parent_id: "urgent" }),
+      item({ id: "tomorrow", is_task: true, due_at: "2026-12-10T15:00:00Z" }),
+      item({ id: "yesterday", is_task: true, due_at: "2026-12-08T15:00:00Z" }),
+      item({ id: "undated", is_task: true }),
+      item({ id: "event", due_at: "2026-12-09T15:00:00Z" }),
+      item({ id: "done", is_task: true, urgency: 1, due_at: "2026-12-09T16:00:00Z", completed_at: "2026-12-09T17:00:00Z" }),
+    ], now, tz);
+    expect(list.map((n) => n.item.id)).toEqual(["urgent", "late", "done"]);
+    expect(list[0]!.children.map((c) => c.item.id)).toEqual(["sub"]);
+  });
+  it("includes repeating to-dos due today", () => {
+    const list = todosForDay([
+      item({ id: "daily", is_task: true, due_at: "2026-12-01T15:00:00Z", start_at: null, rrule: "FREQ=DAILY", time_zone: tz }),
+    ], now, tz);
+    expect(list.map((n) => n.item.id)).toEqual(["daily"]);
   });
 });

@@ -18,7 +18,7 @@ import {
   type TodoNode,
   type UrgencyLevel,
 } from "@ourly/core";
-import { createItem, keys, scheduleItem, setCompleted, setProgress, setUrgency, useClient, useTodos } from "@ourly/data";
+import { createItem, keys, scheduleItem, setCompleted, setProgress, setUrgency, useClient, useTodayTodos, useTodos } from "@ourly/data";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "./Avatar";
@@ -50,6 +50,12 @@ export function TodoPanel({ app, onEdit, show }: {
   const sb = useClient();
   const qc = useQueryClient();
   const { groups, archived, isLoading } = useTodos(app.me?.archive_after_days ?? 3, show);
+  const { today } = useTodayTodos(app.tz, show);
+  const [tab, setTab] = useState<"all" | "today">("all");
+  useEffect(() => {
+    if (localStorage.getItem("ourly.todoTab") === "today") setTab("today");
+  }, []);
+  const pickTab = (t: "all" | "today") => { setTab(t); localStorage.setItem("ourly.todoTab", t); };
   const [title, setTitle] = useState("");
   const [urgency, setNewUrgency] = useState<UrgencyLevel>(3);
   const [showArchive, setShowArchive] = useState(false);
@@ -139,9 +145,28 @@ export function TodoPanel({ app, onEdit, show }: {
         <button className="btn-primary px-2.5">Add</button>
       </form>
 
+      <div className="flex items-center gap-1 border-b border-line px-2 py-1.5 text-sm" role="tablist">
+        {(["all", "today"] as const).map((t) => (
+          <button key={t} role="tab" aria-selected={tab === t} onClick={() => pickTab(t)}
+            className={`rounded-md px-2.5 py-1 font-medium ${tab === t ? "bg-accent-soft text-accent" : "text-ink-muted hover:bg-surface-muted"}`}>
+            {t === "all" ? "All" : "Due today"}
+            {t === "today" && <span className="ml-1 font-normal">{today.filter((n) => !n.item.completed_at).length}</span>}
+          </button>
+        ))}
+      </div>
+
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
         {isLoading && <p className="text-sm text-ink-muted">Loading…</p>}
 
+        {tab === "today" ? (
+          today.length === 0 ? (
+            !isLoading && <p className="rounded-md border border-dashed border-line px-3 py-6 text-center text-sm text-ink-muted">Nothing due today.</p>
+          ) : (
+            <ul className="overflow-hidden rounded-lg border border-line">
+              {today.map((t) => <TodoRow key={t.item.id} node={t} app={app} actions={actions} depth={0} />)}
+            </ul>
+          )
+        ) : (<>
         <div className="space-y-3">
           {groups.map((g) => {
             const isTarget = move?.over === g.urgency.level && move.over !== (move.item.urgency ?? 3);
@@ -182,6 +207,7 @@ export function TodoPanel({ app, onEdit, show }: {
             )}
           </section>
         )}
+        </>)}
       </div>
 
       {/* The row being dragged follows the pointer. */}

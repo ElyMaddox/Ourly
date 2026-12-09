@@ -3,6 +3,7 @@ import {
   colorMap,
   expandItems,
   groupTodos,
+  todosForDay,
   type DateRange,
   type Item,
   type ItemType,
@@ -108,6 +109,17 @@ export function useTodos(archiveAfterDays: number, show?: (item: ItemWithLinks) 
     return groupTodos(all.filter((t) => show(rootOf(t))), new Date(), archiveAfterDays);
   }, [q.data, archiveAfterDays, show]);
   return { ...q, ...grouped };
+}
+
+/** To-dos due or scheduled today (the Today view and, later, the phone widget). */
+export function useTodayTodos(tz: string, show?: (item: ItemWithLinks) => boolean) {
+  const sb = useClient();
+  const q = useQuery({ queryKey: keys.tasks, queryFn: () => api.fetchTasks(sb) });
+  const today = useMemo(() => {
+    const list = todosForDay(q.data ?? [], new Date(), tz);
+    return show ? list.filter((n) => show(n.item)) : list;
+  }, [q.data, tz, show]);
+  return { ...q, today };
 }
 
 /** Refetch item queries whenever anything changes in the database. */

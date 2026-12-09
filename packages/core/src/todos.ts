@@ -1,5 +1,7 @@
 import { DEFAULT_URGENCY, URGENCY_LEVELS, type UrgencyInfo } from "./urgency";
-import type { Item } from "./types";
+import { expandItems } from "./expand";
+import { addDays, startOfDay } from "./tz";
+import type { Item, ItemWithLinks } from "./types";
 
 export interface TodoNode<T extends Item = Item> {
   item: T;
@@ -90,4 +92,27 @@ export function progressAt(offset: number, width: number): number {
 /** What the bar shows: a finished to-do is always full. */
 export function shownProgress(item: Pick<Item, "progress" | "completed_at">): number {
   return item.completed_at ? 100 : clampProgress(item.progress ?? 0);
+}
+
+/**
+ * The "Today" list (also what the phone widget shows): top-level to-dos due or
+ * scheduled on `now`'s calendar day in `tz`, repeating ones included. Subtasks
+ * stay nested; open before done, then most urgent, then earliest.
+ */
+export function todosForDay<T extends ItemWithLinks>(tasks: T[], now: Date, tz: string): TodoNode<T>[] {
+  const start = startOfDay(now, tz);
+  const range = { start, end: addDays(start, 1, tz) };
+  const tree = buildTree(tasks.filter((t) => t.is_task));
+  const at = new Map<string, number>();
+  for (const o of expandItems(tree.map((n) => n.item), [], range)) {
+    const t = o.start.getTime();
+    if (!at.has(o.item.id) || t < at.get(o.item.id)!) at.set(o.item.id, t);
+  }
+  return tree
+    .filter((n) => at.has(n.item.id))
+    .sort((a, b) =>
+      (a.item.completed_at ? 1 : 0) - (b.item.completed_at ? 1 : 0) ||
+      (a.item.urgency ?? DEFAULT_URGENCY) - (b.item.urgency ?? DEFAULT_URGENCY) ||
+      at.get(a.item.id)! - at.get(b.item.id)!,
+    );
 }
