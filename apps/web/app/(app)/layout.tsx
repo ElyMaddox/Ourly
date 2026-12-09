@@ -7,7 +7,8 @@ import { getSupabase } from "@/lib/supabase";
 import { Avatar } from "@/components/Avatar";
 
 const NAV = [
-  { href: "/calendar", label: "Planner" },
+  { href: "/calendar", label: "Calendar" },
+  { href: "/todos", label: "To-dos" },
   { href: "/family", label: "Family" },
   { href: "/settings", label: "Settings" },
 ];

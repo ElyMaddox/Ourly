@@ -16,7 +16,6 @@ import { useEffect, useMemo, useState } from "react";
 import { ItemEditor, type EditorTarget } from "@/components/ItemEditor";
 import { MonthGrid } from "@/components/MonthGrid";
 import { TimeGrid } from "@/components/TimeGrid";
-import { TodoPanel } from "@/components/TodoPanel";
 import { useAppData } from "@/lib/useAppData";
 
 export default function CalendarPage() {
@@ -27,14 +26,10 @@ export default function CalendarPage() {
   const [anchor, setAnchor] = useState(() => new Date());
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [editor, setEditor] = useState<EditorTarget | null>(null);
-  // Phones show one pane at a time; wide screens show both side by side.
-  const [pane, setPane] = useState<"calendar" | "todos">("calendar");
-  const [showTodos, setShowTodos] = useState(true);
 
   // Phones start on the day view; the week grid is too narrow there.
   useEffect(() => {
     if (window.matchMedia("(max-width: 640px)").matches) setView("day");
-    if (new URLSearchParams(window.location.search).get("panel") === "todos") setPane("todos");
   }, []);
 
   const { tz, weekStart } = app;
@@ -83,17 +78,6 @@ export default function CalendarPage() {
 
   return (
     <div className="flex h-full flex-col">
-      {/* Phones: switch between the calendar and the to-do list */}
-      <div className="flex border-b border-line lg:hidden">
-        {(["calendar", "todos"] as const).map((p) => (
-          <button key={p} onClick={() => setPane(p)}
-            className={`flex-1 py-2 text-sm font-medium ${pane === p ? "border-b-2 border-accent text-accent" : "text-ink-muted"}`}>
-            {p === "calendar" ? "Calendar" : "To-dos"}
-          </button>
-        ))}
-      </div>
-      <div className="flex min-h-0 flex-1">
-      <div className={`min-w-0 flex-1 flex-col ${pane === "calendar" ? "flex" : "hidden lg:flex"}`}>
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
         <button className="btn" onClick={() => setAnchor(new Date())}>Today</button>
         <div className="flex">
@@ -110,9 +94,6 @@ export default function CalendarPage() {
             ))}
           </div>
           <button className="btn-primary" onClick={() => setEditor({ mode: "create" })}>+ New</button>
-          <button className="btn max-lg:hidden" onClick={() => setShowTodos(!showTodos)} aria-pressed={showTodos}>
-            {showTodos ? "Hide to-dos" : "Show to-dos"}
-          </button>
         </div>
       </div>
 
@@ -148,19 +129,6 @@ export default function CalendarPage() {
           <TimeGrid key={view} days={days} occurrences={visible} app={app} detailed={view === "day"}
             onCreate={create} onOpen={open} onToggleDone={toggleDone} />
         )}
-      </div>
-
-      </div>
-
-      {/* To-do list beside the calendar */}
-      <aside className={`min-h-0 flex-col border-line bg-surface-muted/40 lg:w-[400px] lg:shrink-0 lg:border-l ${pane === "todos" ? "flex w-full" : "hidden"} ${showTodos ? "lg:flex" : "lg:hidden"}`}>
-        <div className="flex items-center border-b border-line px-3 py-2 max-lg:hidden">
-          <h2 className="text-base font-semibold">To-dos</h2>
-        </div>
-        <div className="min-h-0 flex-1">
-          <TodoPanel app={app} onEdit={setEditor} />
-        </div>
-      </aside>
       </div>
 
       {editor && <ItemEditor target={editor} app={app} onClose={() => setEditor(null)} />}

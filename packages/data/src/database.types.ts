@@ -209,7 +209,6 @@ export type Database = {
           is_task: boolean;
           notes: string | null;
           parent_id: string | null;
-          progress: number;
           rrule: string | null;
           start_at: string | null;
           time_zone: string;
@@ -229,7 +228,6 @@ export type Database = {
           is_task?: boolean;
           notes?: string | null;
           parent_id?: string | null;
-          progress?: number;
           rrule?: string | null;
           start_at?: string | null;
           time_zone?: string;
@@ -249,7 +247,6 @@ export type Database = {
           is_task?: boolean;
           notes?: string | null;
           parent_id?: string | null;
-          progress?: number;
           rrule?: string | null;
           start_at?: string | null;
           time_zone?: string;

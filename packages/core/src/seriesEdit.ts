@@ -14,7 +14,7 @@ export type EditMode = "this" | "next" | "following" | "all";
 
 /** Fields that an edit may change on an item. */
 export type ItemChanges = Partial<
-  Pick<Item, "title" | "notes" | "type_id" | "is_task" | "urgency" | "all_day" | "rrule" | "time_zone" | "progress">
+  Pick<Item, "title" | "notes" | "type_id" | "is_task" | "urgency" | "all_day" | "rrule" | "time_zone">
 > & {
   /** New start for the edited occurrence (ISO). */
   start_at?: string;

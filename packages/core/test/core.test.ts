@@ -33,7 +33,6 @@ function item(over: Partial<ItemWithLinks> = {}): ItemWithLinks {
     all_day: false,
     due_at: null,
     completed_at: null,
-    progress: 0,
     parent_id: null,
     rrule: null,
     time_zone: TZ,

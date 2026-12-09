@@ -291,15 +291,7 @@ export async function setCompleted(sb: OurlyClient, item: Item, done: boolean, o
     );
     return;
   }
-  const progress = done ? 100 : item.progress >= 100 ? 0 : item.progress;
-  check(await sb.from("items").update({ completed_at, progress }).eq("id", item.id));
-}
-
-/** Set how far along a task is (0-100). Reaching 100 checks it off; dropping below un-checks it. */
-export async function setProgress(sb: OurlyClient, item: Item, progress: number) {
-  const value = Math.max(0, Math.min(100, Math.round(progress)));
-  const completed_at = value >= 100 ? (item.completed_at ?? new Date().toISOString()) : null;
-  check(await sb.from("items").update({ progress: value, completed_at }).eq("id", item.id));
+  check(await sb.from("items").update({ completed_at }).eq("id", item.id));
 }
 
 /** Turn a to-do into a calendar block, or back into an undated to-do. */
