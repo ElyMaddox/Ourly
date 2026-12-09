@@ -71,3 +71,23 @@ export function groupTodos<T extends Item>(
   );
   return { groups, archived };
 }
+
+/** Progress snaps to steps of 5 so a tap or drag lands on a clean number. */
+export const PROGRESS_STEP = 5;
+
+/** Clamp to 0-100 and snap to the nearest step. */
+export function clampProgress(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  const snapped = Math.round(value / PROGRESS_STEP) * PROGRESS_STEP;
+  return Math.min(100, Math.max(0, snapped));
+}
+
+/** Progress from where a pointer sits along a bar: `offset` px from its left edge. */
+export function progressAt(offset: number, width: number): number {
+  return width > 0 ? clampProgress((offset / width) * 100) : 0;
+}
+
+/** What the bar shows: a finished to-do is always full. */
+export function shownProgress(item: Pick<Item, "progress" | "completed_at">): number {
+  return item.completed_at ? 100 : clampProgress(item.progress ?? 0);
+}

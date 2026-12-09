@@ -4,6 +4,7 @@
  * hooks.ts.
  */
 import {
+  clampProgress,
   formatRule,
   parseRule,
   planSeriesEdit,
@@ -281,6 +282,11 @@ export async function deleteOccurrence(
 }
 
 /** Check off (or un-check) a task, or one occurrence of a repeating task. */
+/** Set a to-do's progress (0-100, snapped to steps of 5). */
+export async function setProgress(sb: OurlyClient, id: string, progress: number) {
+  check(await sb.from("items").update({ progress: clampProgress(progress) }).eq("id", id));
+}
+
 export async function setCompleted(sb: OurlyClient, item: Item, done: boolean, originalStart?: Date) {
   const completed_at = done ? new Date().toISOString() : null;
   if (item.rrule && originalStart) {
