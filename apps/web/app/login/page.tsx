@@ -32,7 +32,7 @@ function LoginForm() {
         email,
         password,
         options: {
-          data: { display_name: name },
+          data: { display_name: name, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone },
           emailRedirectTo: `${window.location.origin}${next}`,
         },
       });

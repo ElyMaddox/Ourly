@@ -2,6 +2,8 @@
 import {
   daysFrom,
   formatDate,
+  formatTime,
+  localTimeZone,
   isOnShownCalendars,
   monthGrid,
   startOfWeek,
@@ -11,7 +13,7 @@ import {
   type ItemWithLinks,
   type Occurrence,
 } from "@ourly/core";
-import { setCompleted, useClient, useOccurrences } from "@ourly/data";
+import { keys, setCompleted, updateMyProfile, useClient, useOccurrences } from "@ourly/data";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -141,6 +143,8 @@ export default function PlannerPage() {
         </div>
       )}
 
+      <TimeZoneNotice app={app} />
+
       {unknownTypes.length > 0 && (
         <div className="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-900">
           <span>⚠ Some items use event types you don&apos;t have ({unknownTypes.join(", ")}), so they show grey.</span>
@@ -167,6 +171,37 @@ export default function PlannerPage() {
       </div>
 
       {editor && <ItemEditor target={editor} app={app} onClose={() => setEditor(null)} />}
+    </div>
+  );
+}
+
+/** Offers to switch the profile's time zone when this device is somewhere else. */
+function TimeZoneNotice({ app }: { app: ReturnType<typeof useAppData> }) {
+  const sb = useClient();
+  const qc = useQueryClient();
+  const [device, setDevice] = useState<string | null>(null);
+  const [dismissed, setDismissed] = useState(false);
+  useEffect(() => {
+    const tz = localTimeZone();
+    setDevice(tz);
+    setDismissed(localStorage.getItem("ourly.tzDismissed") === tz);
+  }, []);
+  const me = app.me;
+  if (!me || !device || dismissed || device === me.time_zone) return null;
+  // Compare offsets: zones with the same clock right now (e.g. two names for one place) aren't worth a prompt.
+  const now = new Date();
+  if (formatTime(now, device) === formatTime(now, me.time_zone)) return null;
+  const city = (tz: string) => tz.split("/").pop()!.replace(/_/g, " ");
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-b border-sky-200 bg-sky-50 px-3 py-1.5 text-xs text-sky-900">
+      <span>
+        Ourly shows {city(me.time_zone)} time ({formatTime(now, me.time_zone)}), but this device is on {city(device)} time ({formatTime(now, device)}).
+      </span>
+      <button className="font-medium underline" onClick={async () => {
+        await updateMyProfile(sb, me.id, { time_zone: device });
+        await qc.invalidateQueries({ queryKey: keys.profile });
+      }}>Use {city(device)} time</button>
+      <button className="text-sky-700" onClick={() => { localStorage.setItem("ourly.tzDismissed", device); setDismissed(true); }}>Keep</button>
     </div>
   );
 }
