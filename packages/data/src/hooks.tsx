@@ -1,0 +1,127 @@
+/** React Query hooks over api.ts. Works in Next.js and React Native alike. */
+import {
+  colorMap,
+  expandItems,
+  groupTodos,
+  type DateRange,
+  type Item,
+  type ItemType,
+} from "@ourly/core";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
+import * as api from "./api";
+import type { OurlyClient } from "./api";
+
+const ClientContext = createContext<OurlyClient | null>(null);
+
+export function OurlyProvider({ client, children }: { client: OurlyClient; children: ReactNode }) {
+  return <ClientContext.Provider value={client}>{children}</ClientContext.Provider>;
+}
+
+export function useClient(): OurlyClient {
+  const c = useContext(ClientContext);
+  if (!c) throw new Error("useClient must be used inside <OurlyProvider>");
+  return c;
+}
+
+export const keys = {
+  profile: ["profile"] as const,
+  families: ["families"] as const,
+  calendars: ["calendars"] as const,
+  types: ["types"] as const,
+  colors: (uid: string) => ["colors", uid] as const,
+  items: ["items"] as const,
+  range: (r: DateRange) => ["items", "range", r.start.toISOString(), r.end.toISOString()] as const,
+  tasks: ["items", "tasks"] as const,
+};
+
+export function useProfile() {
+  const sb = useClient();
+  return useQuery({ queryKey: keys.profile, queryFn: () => api.fetchMyProfile(sb) });
+}
+
+export function useFamilies() {
+  const sb = useClient();
+  return useQuery({ queryKey: keys.families, queryFn: () => api.fetchFamilies(sb) });
+}
+
+export function useCalendars() {
+  const sb = useClient();
+  return useQuery({ queryKey: keys.calendars, queryFn: () => api.fetchCalendars(sb) });
+}
+
+export function useTypes() {
+  const sb = useClient();
+  return useQuery({ queryKey: keys.types, queryFn: () => api.fetchTypes(sb) });
+}
+
+export function useMyColors(userId: string | undefined) {
+  const sb = useClient();
+  return useQuery({
+    queryKey: keys.colors(userId ?? ""),
+    queryFn: () => api.fetchMyColors(sb, userId!),
+    enabled: !!userId,
+  });
+}
+
+/** Types by id plus the viewer's colors, ready for resolveTypeColor. */
+export function useTypeLookup(userId: string | undefined) {
+  const types = useTypes();
+  const colors = useMyColors(userId);
+  return useMemo(
+    () => ({
+      types: new Map<string, ItemType>((types.data ?? []).map((t) => [t.id, t])),
+      colors: colorMap(colors.data ?? [], userId ?? ""),
+      list: types.data ?? [],
+      loading: types.isLoading || colors.isLoading,
+    }),
+    [types.data, colors.data, userId, types.isLoading, colors.isLoading],
+  );
+}
+
+/** Occurrences for a calendar view. */
+export function useOccurrences(range: DateRange) {
+  const sb = useClient();
+  const q = useQuery({ queryKey: keys.range(range), queryFn: () => api.fetchItemsInRange(sb, range) });
+  const occurrences = useMemo(
+    () => (q.data ? expandItems(q.data.items, q.data.overrides, range) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [q.data, range.start.getTime(), range.end.getTime()],
+  );
+  return { ...q, occurrences };
+}
+
+export function useTodos(archiveAfterDays: number) {
+  const sb = useClient();
+  const q = useQuery({ queryKey: keys.tasks, queryFn: () => api.fetchTasks(sb) });
+  const grouped = useMemo(
+    () => groupTodos(q.data ?? [], new Date(), archiveAfterDays),
+    [q.data, archiveAfterDays],
+  );
+  return { ...q, ...grouped };
+}
+
+/** Refetch item queries whenever anything changes in the database. */
+export function useRealtimeItems() {
+  const sb = useClient();
+  const qc = useQueryClient();
+  useEffect(
+    () => api.subscribeToItems(sb, () => void qc.invalidateQueries({ queryKey: keys.items })),
+    [sb, qc],
+  );
+}
+
+/** Wrap an api call as a mutation that refreshes the given query keys. */
+export function useOurlyMutation<A, R>(
+  fn: (sb: OurlyClient, args: A) => Promise<R>,
+  invalidate: readonly (readonly unknown[])[] = [keys.items],
+) {
+  const sb = useClient();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (args: A) => fn(sb, args),
+    onSuccess: () => Promise.all(invalidate.map((k) => qc.invalidateQueries({ queryKey: k }))),
+  });
+}
+
+export type { Item };

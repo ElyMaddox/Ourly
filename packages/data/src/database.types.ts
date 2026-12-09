@@ -1,0 +1,345 @@
+// Generated from the Supabase schema (supabase gen types). Regenerate after migrations.
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
+
+export type Database = {
+  __InternalSupabase: { PostgrestVersion: "17.1" };
+  public: {
+    Tables: {
+      calendars: {
+        Row: {
+          created_at: string;
+          family_id: string | null;
+          id: string;
+          kind: Database["public"]["Enums"]["calendar_kind"];
+          name: string;
+          owner_id: string | null;
+        };
+        Insert: {
+          created_at?: string;
+          family_id?: string | null;
+          id?: string;
+          kind: Database["public"]["Enums"]["calendar_kind"];
+          name: string;
+          owner_id?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          family_id?: string | null;
+          id?: string;
+          kind?: Database["public"]["Enums"]["calendar_kind"];
+          name?: string;
+          owner_id?: string | null;
+        };
+        Relationships: [];
+      };
+      families: {
+        Row: {
+          created_at: string;
+          created_by: string;
+          id: string;
+          name: string;
+          settings: Json;
+        };
+        Insert: {
+          created_at?: string;
+          created_by?: string;
+          id?: string;
+          name: string;
+          settings?: Json;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string;
+          id?: string;
+          name?: string;
+          settings?: Json;
+        };
+        Relationships: [];
+      };
+      family_invites: {
+        Row: {
+          code: string;
+          created_at: string;
+          created_by: string;
+          expires_at: string;
+          family_id: string;
+        };
+        Insert: {
+          code?: string;
+          created_at?: string;
+          created_by?: string;
+          expires_at?: string;
+          family_id: string;
+        };
+        Update: {
+          code?: string;
+          created_at?: string;
+          created_by?: string;
+          expires_at?: string;
+          family_id?: string;
+        };
+        Relationships: [];
+      };
+      family_members: {
+        Row: {
+          family_id: string;
+          joined_at: string;
+          role: Database["public"]["Enums"]["family_role"];
+          user_id: string;
+        };
+        Insert: {
+          family_id: string;
+          joined_at?: string;
+          role?: Database["public"]["Enums"]["family_role"];
+          user_id: string;
+        };
+        Update: {
+          family_id?: string;
+          joined_at?: string;
+          role?: Database["public"]["Enums"]["family_role"];
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      item_assignees: {
+        Row: {
+          item_id: string;
+          user_id: string;
+        };
+        Insert: {
+          item_id: string;
+          user_id: string;
+        };
+        Update: {
+          item_id?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      item_calendars: {
+        Row: {
+          calendar_id: string;
+          item_id: string;
+        };
+        Insert: {
+          calendar_id: string;
+          item_id: string;
+        };
+        Update: {
+          calendar_id?: string;
+          item_id?: string;
+        };
+        Relationships: [];
+      };
+      item_occurrences: {
+        Row: {
+          cancelled: boolean;
+          completed_at: string | null;
+          end_at: string | null;
+          item_id: string;
+          notes: string | null;
+          original_start: string;
+          start_at: string | null;
+          title: string | null;
+        };
+        Insert: {
+          cancelled?: boolean;
+          completed_at?: string | null;
+          end_at?: string | null;
+          item_id: string;
+          notes?: string | null;
+          original_start: string;
+          start_at?: string | null;
+          title?: string | null;
+        };
+        Update: {
+          cancelled?: boolean;
+          completed_at?: string | null;
+          end_at?: string | null;
+          item_id?: string;
+          notes?: string | null;
+          original_start?: string;
+          start_at?: string | null;
+          title?: string | null;
+        };
+        Relationships: [];
+      };
+      item_types: {
+        Row: {
+          created_at: string;
+          default_color: string;
+          icon: string | null;
+          id: string;
+          key: string | null;
+          name: string;
+          owner_id: string | null;
+          sort_order: number;
+        };
+        Insert: {
+          created_at?: string;
+          default_color?: string;
+          icon?: string | null;
+          id?: string;
+          key?: string | null;
+          name: string;
+          owner_id?: string | null;
+          sort_order?: number;
+        };
+        Update: {
+          created_at?: string;
+          default_color?: string;
+          icon?: string | null;
+          id?: string;
+          key?: string | null;
+          name?: string;
+          owner_id?: string | null;
+          sort_order?: number;
+        };
+        Relationships: [];
+      };
+      items: {
+        Row: {
+          all_day: boolean;
+          completed_at: string | null;
+          created_at: string;
+          created_by: string;
+          due_at: string | null;
+          end_at: string | null;
+          id: string;
+          is_task: boolean;
+          notes: string | null;
+          parent_id: string | null;
+          rrule: string | null;
+          start_at: string | null;
+          time_zone: string;
+          title: string;
+          type_id: string | null;
+          updated_at: string;
+          urgency: number | null;
+        };
+        Insert: {
+          all_day?: boolean;
+          completed_at?: string | null;
+          created_at?: string;
+          created_by?: string;
+          due_at?: string | null;
+          end_at?: string | null;
+          id?: string;
+          is_task?: boolean;
+          notes?: string | null;
+          parent_id?: string | null;
+          rrule?: string | null;
+          start_at?: string | null;
+          time_zone?: string;
+          title: string;
+          type_id?: string | null;
+          updated_at?: string;
+          urgency?: number | null;
+        };
+        Update: {
+          all_day?: boolean;
+          completed_at?: string | null;
+          created_at?: string;
+          created_by?: string;
+          due_at?: string | null;
+          end_at?: string | null;
+          id?: string;
+          is_task?: boolean;
+          notes?: string | null;
+          parent_id?: string | null;
+          rrule?: string | null;
+          start_at?: string | null;
+          time_zone?: string;
+          title?: string;
+          type_id?: string | null;
+          updated_at?: string;
+          urgency?: number | null;
+        };
+        Relationships: [];
+      };
+      profiles: {
+        Row: {
+          archive_after_days: number;
+          avatar_color: string;
+          created_at: string;
+          display_name: string;
+          id: string;
+          time_zone: string;
+          week_start: number;
+        };
+        Insert: {
+          archive_after_days?: number;
+          avatar_color?: string;
+          created_at?: string;
+          display_name?: string;
+          id: string;
+          time_zone?: string;
+          week_start?: number;
+        };
+        Update: {
+          archive_after_days?: number;
+          avatar_color?: string;
+          created_at?: string;
+          display_name?: string;
+          id?: string;
+          time_zone?: string;
+          week_start?: number;
+        };
+        Relationships: [];
+      };
+      reminders: {
+        Row: {
+          created_at: string;
+          id: string;
+          item_id: string;
+          minutes_before: number;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          id?: string;
+          item_id: string;
+          minutes_before: number;
+          user_id?: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          item_id?: string;
+          minutes_before?: number;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      user_type_colors: {
+        Row: {
+          color: string;
+          type_id: string;
+          user_id: string;
+        };
+        Insert: {
+          color: string;
+          type_id: string;
+          user_id?: string;
+        };
+        Update: {
+          color?: string;
+          type_id?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+    };
+    Views: { [_ in never]: never };
+    Functions: {
+      create_family: { Args: { family_name: string }; Returns: string };
+      create_family_invite: { Args: { fid: string }; Returns: string };
+      join_family: { Args: { invite_code: string }; Returns: string };
+    };
+    Enums: {
+      calendar_kind: "personal" | "family";
+      family_role: "owner" | "member";
+    };
+    CompositeTypes: { [_ in never]: never };
+  };
+};

@@ -1,0 +1,61 @@
+"use client";
+import { useProfile, useRealtimeItems } from "@ourly/data";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { getSupabase } from "@/lib/supabase";
+import { Avatar } from "@/components/Avatar";
+
+const NAV = [
+  { href: "/calendar", label: "Calendar" },
+  { href: "/todos", label: "To-dos" },
+  { href: "/family", label: "Family" },
+  { href: "/settings", label: "Settings" },
+];
+
+function Shell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const profile = useProfile();
+  useRealtimeItems();
+  return (
+    <div className="flex h-full flex-col">
+      <header className="flex items-center gap-1 border-b border-line px-3 py-2 sm:gap-4 sm:px-4">
+        <Link href="/calendar" className="mr-1 text-lg font-bold tracking-tight max-sm:hidden">Ourly</Link>
+        <nav className="flex gap-0.5 overflow-x-auto">
+          {NAV.map((n) => (
+            <Link key={n.href} href={n.href}
+              className={`whitespace-nowrap rounded-md px-2 py-1.5 text-sm font-medium sm:px-2.5 ${pathname.startsWith(n.href) ? "bg-accent-soft text-accent" : "text-ink-muted hover:bg-surface-muted"}`}>
+              {n.label}
+            </Link>
+          ))}
+        </nav>
+        <div className="ml-auto flex items-center gap-2">
+          {profile.data && <Avatar name={profile.data.display_name} color={profile.data.avatar_color} size={28} />}
+        </div>
+      </header>
+      <main className="min-h-0 flex-1">{children}</main>
+    </div>
+  );
+}
+
+export default function AppLayout({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [state, setState] = useState<"loading" | "in" | "out">("loading");
+
+  useEffect(() => {
+    const sb = getSupabase();
+    sb.auth.getSession().then(({ data }) => setState(data.session ? "in" : "out"));
+    const { data: sub } = sb.auth.onAuthStateChange((_e, session) => setState(session ? "in" : "out"));
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (state === "out") router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+  }, [state, router, pathname]);
+
+  if (state !== "in") {
+    return <div className="flex h-full items-center justify-center text-sm text-ink-muted">Loading…</div>;
+  }
+  return <Shell>{children}</Shell>;
+}

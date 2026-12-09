@@ -1,0 +1,29 @@
+name: Weekly database backup
+# Dumps the Supabase database to an artifact every Sunday. The free plan has no
+# automatic backups. Needs a repository secret SUPABASE_DB_URL (Project
+# Settings > Database > Connection string, "Session pooler" URI with password).
+on:
+  schedule:
+    - cron: "0 9 * * 0"
+  workflow_dispatch:
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    env:
+      DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      - name: Skip when no database URL is set
+        if: env.DB_URL == ''
+        run: echo "Set the SUPABASE_DB_URL secret to enable backups."
+      - name: Install Postgres client
+        if: env.DB_URL != ''
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Dump
+        if: env.DB_URL != ''
+        run: pg_dump "$DB_URL" --no-owner --no-privileges --schema=public --schema=auth -Fc -f ourly-$(date +%F).dump
+      - uses: actions/upload-artifact@v4
+        if: env.DB_URL != ''
+        with:
+          name: ourly-backup
+          path: "*.dump"
+          retention-days: 90

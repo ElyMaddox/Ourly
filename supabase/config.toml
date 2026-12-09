@@ -1,0 +1,9 @@
+# Supabase CLI config (local development). Remote project ref: tqadqxlrdvqlpqbwrgnl
+project_id = "ourly"
+
+[api]
+schemas = ["public"]
+
+[auth]
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["http://localhost:3000/auth/callback"]

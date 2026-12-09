@@ -1,0 +1,69 @@
+import { addWallDays, fromWall, toWall, weekdayOf, type WallTime } from "./tz";
+
+export type CalendarView = "day" | "week" | "month";
+
+const midnight = { hour: 0, minute: 0, second: 0 };
+
+/** First day (midnight, in tz) of the week containing `date`. */
+export function startOfWeek(date: Date, weekStart: number, tz: string): Date {
+  const w = toWall(date, tz);
+  const back = (w.weekday - weekStart + 7) % 7;
+  return fromWall({ ...addWallDays(w, -back), ...midnight }, tz);
+}
+
+/** Midnight of each of the `count` days starting at `from`'s calendar day. */
+export function daysFrom(from: Date, count: number, tz: string): Date[] {
+  const w = toWall(from, tz);
+  return Array.from({ length: count }, (_, i) => fromWall({ ...addWallDays(w, i), ...midnight }, tz));
+}
+
+/** 6 rows x 7 days covering the month containing `date`. */
+export function monthGrid(date: Date, weekStart: number, tz: string): Date[][] {
+  const w = toWall(date, tz);
+  const first: WallTime = { ...w, day: 1, ...midnight };
+  const back = (weekdayOf(first.year, first.month, 1) - weekStart + 7) % 7;
+  const gridStart = addWallDays(first, -back);
+  return Array.from({ length: 6 }, (_, r) =>
+    Array.from({ length: 7 }, (_, c) => fromWall({ ...addWallDays(gridStart, r * 7 + c), ...midnight }, tz)),
+  );
+}
+
+/** The date range a view shows around `anchor`. */
+export function viewRange(view: CalendarView, anchor: Date, weekStart: number, tz: string): { start: Date; end: Date } {
+  if (view === "day") {
+    const [start, end] = daysFrom(anchor, 2, tz) as [Date, Date];
+    return { start, end };
+  }
+  if (view === "week") {
+    const start = startOfWeek(anchor, weekStart, tz);
+    return { start, end: daysFrom(start, 8, tz)[7]! };
+  }
+  const grid = monthGrid(anchor, weekStart, tz);
+  const last = grid[5]![6]!;
+  return { start: grid[0]![0]!, end: daysFrom(last, 2, tz)[1]! };
+}
+
+/** Move the anchor date one view-length forward (+1) or back (-1). */
+export function stepAnchor(view: CalendarView, anchor: Date, dir: 1 | -1, tz: string): Date {
+  const w = toWall(anchor, tz);
+  if (view === "day") return fromWall(addWallDays(w, dir), tz);
+  if (view === "week") return fromWall(addWallDays(w, 7 * dir), tz);
+  const monthIndex = w.month - 1 + dir;
+  const year = w.year + Math.floor(monthIndex / 12);
+  const month = (((monthIndex % 12) + 12) % 12) + 1;
+  return fromWall({ ...w, year, month, day: 1 }, tz);
+}
+
+/** Minutes since midnight (in tz) for an instant. */
+export function minutesIntoDay(date: Date, tz: string): number {
+  const w = toWall(date, tz);
+  return w.hour * 60 + w.minute;
+}
+
+export function formatTime(date: Date, tz: string): string {
+  return new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(date);
+}
+
+export function formatDate(date: Date, tz: string, opts: Intl.DateTimeFormatOptions): string {
+  return new Intl.DateTimeFormat("en-US", { timeZone: tz, ...opts }).format(date);
+}
