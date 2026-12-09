@@ -13,7 +13,7 @@ export type WeekdayCode = (typeof WEEKDAY_CODES)[number];
 export interface Rule {
   freq: Frequency;
   interval: number;
-  /** Weekdays for WEEKLY rules, 0 = Sunday ... 6 = Saturday. */
+  /** Weekdays, 0 = Sunday ... 6 = Saturday. WEEKLY: which days each week. DAILY: only these days. */
   byDay?: number[];
   count?: number;
   until?: Date;
@@ -71,7 +71,7 @@ const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frid
 export function describeRule(rule: Rule): string {
   const unit = { DAILY: "day", WEEKLY: "week", MONTHLY: "month", YEARLY: "year" }[rule.freq];
   let text = rule.interval === 1 ? `Every ${unit}` : `Every ${rule.interval} ${unit}s`;
-  if (rule.freq === "WEEKLY" && rule.byDay?.length) {
+  if ((rule.freq === "WEEKLY" || rule.freq === "DAILY") && rule.byDay?.length) {
     const days = rule.byDay;
     if (days.length === 5 && [1, 2, 3, 4, 5].every((d) => days.includes(d))) text += " on weekdays";
     else text += ` on ${days.map((d) => DAY_NAMES[d]).join(", ")}`;
@@ -106,7 +106,9 @@ export function* occurrenceStarts(
   for (let step = 0; step < max; step++) {
     const candidates: WallTime[] = [];
     if (rule.freq === "DAILY") {
-      candidates.push(addWallDays(start, step * rule.interval));
+      const day = addWallDays(start, step * rule.interval);
+      // Daily with chosen weekdays: skip the days that aren't picked.
+      if (!rule.byDay?.length || rule.byDay.includes(weekdayOf(day.year, day.month, day.day))) candidates.push(day);
     } else if (rule.freq === "WEEKLY") {
       // Weeks are anchored on the Sunday on or before dtstart.
       const weekStart = addWallDays(start, -start.weekday + step * 7 * rule.interval);

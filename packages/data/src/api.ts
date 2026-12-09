@@ -314,7 +314,7 @@ export function buildRule(fields: {
   return formatRule({
     freq: fields.freq,
     interval: Math.max(1, fields.interval),
-    byDay: fields.freq === "WEEKLY" ? fields.byDay : undefined,
+    byDay: fields.freq === "WEEKLY" || fields.freq === "DAILY" ? fields.byDay : undefined,
     count: fields.ends.kind === "after" ? fields.ends.count : undefined,
     until: fields.ends.kind === "on" ? fields.ends.date : undefined,
   });

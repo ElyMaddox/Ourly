@@ -91,6 +91,20 @@ describe("rules", () => {
     ]);
   });
 
+  it("daily limited to chosen weekdays", () => {
+    const start = fromWall({ year: 2026, month: 12, day: 11, hour: 7, minute: 0, second: 0 }, TZ); // Fri
+    const rule = parseRule("FREQ=DAILY;BYDAY=MO,WE,FR;COUNT=4");
+    expect(describeRule(rule)).toBe("Every day on Monday, Wednesday, Friday, 4 times");
+    const starts = [...occurrenceStarts(start, TZ, rule)];
+    expect(starts.map(wall)).toEqual(["2026-12-11 7:00", "2026-12-14 7:00", "2026-12-16 7:00", "2026-12-18 7:00"]);
+  });
+
+  it("daily on weekdays skips a weekend start", () => {
+    const start = fromWall({ year: 2026, month: 12, day: 12, hour: 9, minute: 0, second: 0 }, TZ); // Sat
+    const starts = [...occurrenceStarts(start, TZ, parseRule("FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR;COUNT=2"))];
+    expect(starts.map(wall)).toEqual(["2026-12-14 9:00", "2026-12-15 9:00"]);
+  });
+
   it("monthly skips months without the day", () => {
     const start = fromWall({ year: 2027, month: 1, day: 31, hour: 10, minute: 0, second: 0 }, TZ);
     const starts = [...occurrenceStarts(start, TZ, parseRule("FREQ=MONTHLY;COUNT=3"))];

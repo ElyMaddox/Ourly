@@ -373,8 +373,8 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
                       </>
                     )}
                   </div>
-                  {f.freq === "WEEKLY" && (
-                    <div className="mt-2 flex gap-1">
+                  {(f.freq === "WEEKLY" || f.freq === "DAILY") && (
+                    <div className="mt-2 flex flex-wrap items-center gap-1">
                       {WEEKDAYS.map((d, i) => {
                         const on = f.byDay.includes(i);
                         return (
@@ -385,6 +385,9 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
                           </button>
                         );
                       })}
+                      <span className="ml-1 text-xs text-ink-muted">
+                        {f.freq === "DAILY" ? (f.byDay.length ? "only on these days" : "every day; pick days to limit it") : f.byDay.length ? "" : "same weekday as the start"}
+                      </span>
                     </div>
                   )}
                   {f.freq !== "NONE" && (
