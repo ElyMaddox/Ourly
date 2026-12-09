@@ -5,6 +5,7 @@
  */
 import {
   URGENCY_LEVELS,
+  clampProgress,
   parseRule,
   type EditMode,
   type Item,
@@ -53,6 +54,7 @@ function initialState(target: EditorTarget, app: AppData) {
       typeId: "",
       isTask: !!target.isTask,
       urgency: target.urgency ?? (3 as UrgencyLevel),
+      progress: 0,
       when: target.when ?? ("block" as When),
       allDay,
       startDate: toInputDate(start, tz),
@@ -88,6 +90,7 @@ function initialState(target: EditorTarget, app: AppData) {
     typeId: item.type_id ?? "",
     isTask: item.is_task,
     urgency: (item.urgency ?? 3) as UrgencyLevel,
+    progress: item.progress ?? 0,
     when,
     allDay: item.all_day,
     startDate: toInputDate(start, tz),
@@ -153,6 +156,7 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
       type_id: f.typeId || null,
       is_task: f.isTask,
       urgency: f.isTask ? f.urgency : null,
+      progress: f.isTask ? clampProgress(f.progress) : 0,
       time_zone: tz,
       start_at: null,
       end_at: null,
@@ -317,6 +321,14 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
                       </button>
                     ))}
                   </div>
+                </div>
+              )}
+
+              {f.isTask && (
+                <div>
+                  <label className="label" htmlFor="item-progress">Progress: {f.progress}%</label>
+                  <input id="item-progress" type="range" min={0} max={100} step={5} value={f.progress}
+                    onChange={(e) => set("progress", Number(e.target.value))} className="w-full accent-accent" />
                 </div>
               )}
 

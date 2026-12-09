@@ -4,13 +4,16 @@ import {
   expandItems,
   formatRule,
   fromWall,
+  clampProgress,
   groupTodos,
   layoutColumns,
   monthGrid,
   occurrenceStarts,
   parseRule,
   planSeriesEdit,
+  progressAt,
   resolveTypeColor,
+  shownProgress,
   startOfWeek,
   toWall,
   type Item,
@@ -28,6 +31,7 @@ function item(over: Partial<ItemWithLinks> = {}): ItemWithLinks {
     type_id: null,
     is_task: false,
     urgency: null,
+    progress: 0,
     start_at: null,
     end_at: null,
     all_day: false,
@@ -271,5 +275,27 @@ describe("calendar grid", () => {
     const g = monthGrid(d, 0, TZ);
     expect(wall(g[0]![0]!)).toBe("2026-11-29 0:00");
     expect(wall(g[5]![6]!)).toBe("2027-1-9 0:00");
+  });
+});
+
+describe("to-do progress", () => {
+  it("clamps and snaps to steps of 5", () => {
+    expect(clampProgress(-10)).toBe(0);
+    expect(clampProgress(42)).toBe(40);
+    expect(clampProgress(43)).toBe(45);
+    expect(clampProgress(180)).toBe(100);
+    expect(clampProgress(Number.NaN)).toBe(0);
+  });
+
+  it("reads progress from a pointer position on the bar", () => {
+    expect(progressAt(0, 200)).toBe(0);
+    expect(progressAt(100, 200)).toBe(50);
+    expect(progressAt(250, 200)).toBe(100);
+    expect(progressAt(10, 0)).toBe(0);
+  });
+
+  it("shows a finished to-do as full", () => {
+    expect(shownProgress({ progress: 30, completed_at: null })).toBe(30);
+    expect(shownProgress({ progress: 30, completed_at: "2026-12-08T12:00:00Z" })).toBe(100);
   });
 });

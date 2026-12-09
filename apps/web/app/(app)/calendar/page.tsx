@@ -16,9 +16,11 @@ import { useEffect, useMemo, useState } from "react";
 import { ItemEditor, type EditorTarget } from "@/components/ItemEditor";
 import { MonthGrid } from "@/components/MonthGrid";
 import { TimeGrid } from "@/components/TimeGrid";
+import { TodoPanel } from "@/components/TodoPanel";
 import { useAppData } from "@/lib/useAppData";
 
-export default function CalendarPage() {
+/** Calendar and to-dos on one page: the calendar on the left, the to-do list beside it. */
+export default function PlannerPage() {
   const app = useAppData();
   const sb = useClient();
   const qc = useQueryClient();
@@ -26,10 +28,15 @@ export default function CalendarPage() {
   const [anchor, setAnchor] = useState(() => new Date());
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [editor, setEditor] = useState<EditorTarget | null>(null);
+  // Phones show one at a time (calendar or to-dos); wider screens show both side by side.
+  const [showTodos, setShowTodos] = useState(true);
 
   // Phones start on the day view; the week grid is too narrow there.
   useEffect(() => {
-    if (window.matchMedia("(max-width: 640px)").matches) setView("day");
+    if (window.matchMedia("(max-width: 640px)").matches) {
+      setView("day");
+      setShowTodos(false);
+    }
   }, []);
 
   const { tz, weekStart } = app;
@@ -93,6 +100,8 @@ export default function CalendarPage() {
                 className={`rounded px-2.5 py-1 capitalize ${view === v ? "bg-accent text-white" : "text-ink-muted"}`}>{v}</button>
             ))}
           </div>
+          <button className={showTodos ? "btn border-accent bg-accent-soft text-accent" : "btn"} aria-pressed={showTodos}
+            onClick={() => setShowTodos((v) => !v)}>To-dos</button>
           <button className="btn-primary" onClick={() => setEditor({ mode: "create" })}>+ New</button>
         </div>
       </div>
@@ -120,7 +129,8 @@ export default function CalendarPage() {
         </div>
       )}
 
-      <div className="min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1">
+        <div className={`min-w-0 flex-1 ${showTodos ? "max-sm:hidden" : ""}`}>
         {view === "month" ? (
           <MonthGrid grid={monthGrid(anchor, weekStart, tz)} anchor={anchor} occurrences={visible} app={app}
             onPickDay={(d) => { setAnchor(d); setView(window.matchMedia("(max-width: 640px)").matches ? "day" : "week"); }}
@@ -128,6 +138,12 @@ export default function CalendarPage() {
         ) : (
           <TimeGrid key={view} days={days} occurrences={visible} app={app} detailed={view === "day"}
             onCreate={create} onOpen={open} onToggleDone={toggleDone} />
+        )}
+        </div>
+        {showTodos && (
+          <aside className="w-full shrink-0 border-l border-line bg-surface-muted/40 sm:w-80 lg:w-96" aria-label="To-dos">
+            <TodoPanel app={app} onEdit={setEditor} />
+          </aside>
         )}
       </div>
 

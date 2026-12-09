@@ -78,6 +78,8 @@ export interface Item {
   due_at: string | null;
   completed_at: string | null;
   parent_id: UUID | null;
+  /** Hand-set progress for to-dos, 0-100. */
+  progress: number;
   rrule: string | null;
   time_zone: string;
   created_by: UUID;
