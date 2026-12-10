@@ -3,9 +3,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 
+/** Only same-site paths: "/x" yes; "//evil.com", "/\\evil.com" or "https://..." fall back to /calendar. */
+function safeNext(raw: string | null): string {
+  return raw && /^\/(?![\/\\])/.test(raw) ? raw : "/calendar";
+}
+
 function LoginForm() {
   const router = useRouter();
-  const next = useSearchParams().get("next") ?? "/calendar";
+  const next = safeNext(useSearchParams().get("next"));
   const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
