@@ -257,6 +257,14 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
     return run(() => updateItem(sb, item.id, values, f.calendarIds, assignees));
   }
 
+  /** Save a copy (with whatever is in the form now) and leave the original as it was. */
+  function duplicate() {
+    if (!f.title.trim()) return setError("Give it a title.");
+    if (!f.calendarIds.length) return setError("Pick at least one calendar.");
+    const assignees = f.assigneeIds.filter((id) => assigneeOptions.some((p) => p.id === id));
+    return run(() => createItem(sb, { ...buildValues(), parent_id: item?.parent_id ?? null, completed_at: null }, f.calendarIds, assignees));
+  }
+
   function remove(mode?: "this" | "following" | "all") {
     if (!item) return;
     if (recurringOccurrence && !mode) {
@@ -530,6 +538,10 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
                 <button type="button" className="btn-ghost text-red-600" disabled={busy} onClick={() => remove()}>
                   {confirmDelete ? "Really delete?" : "Delete"}
                 </button>
+              )}
+              {item && (
+                <button type="button" className="btn-ghost text-ink-muted" disabled={busy} onClick={() => void duplicate()}
+                  title="Create a copy with these details">Duplicate</button>
               )}
               <div className="ml-auto flex gap-2">
                 <button type="button" className="btn" onClick={onClose}>Cancel</button>

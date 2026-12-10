@@ -63,8 +63,12 @@ export function TimeGrid({ days, occurrences, app, detailed, onCreate, onOpen, o
   const now = useNow();
   const todayKey = dateKey(now, tz);
 
+  // Open at 7 AM, or a little before the current time when today is showing and it's later than that.
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: HOUR_HEIGHT * 7 - 8 });
+    const showsToday = days.some((d) => dateKey(d, tz) === todayKey);
+    const hour = showsToday ? Math.max(7, minutesIntoDay(new Date(), tz) / 60 - 1.5) : 7;
+    scrollRef.current?.scrollTo({ top: Math.min(hour, 16) * HOUR_HEIGHT - 8 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const dayEnds = useMemo(

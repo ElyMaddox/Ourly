@@ -11,3 +11,4 @@ export * from "./calendar";
 export * from "./gym";
 export * from "./budget";
 export * from "./shopping";
+export * from "./quickAdd";
