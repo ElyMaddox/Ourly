@@ -9,6 +9,7 @@ import { applyTheme } from "@/lib/theme";
 
 const NAV = [
   { href: "/calendar", label: "Planner" },
+  { href: "/shopping", label: "Shopping" },
   { href: "/gym", label: "Gym" },
   { href: "/budget", label: "Budget" },
   { href: "/family", label: "Family" },
