@@ -321,3 +321,42 @@ describe("charts", () => {
     expect(spendingAverages(all, range, "2027-02-01").days).toBe(31);
   });
 });
+
+import { goalProgress, monthsToPayoff, monthsUntil, type SavingsGoal } from "../src";
+
+describe("goals", () => {
+  const goal = (over: Partial<SavingsGoal>): SavingsGoal => ({
+    id: "g", user_id: "u", family_id: null, name: "Goal", kind: "save", account_id: null,
+    target_cents: 1_000_00, start_cents: null, saved_cents: 0, monthly_cents: null, target_date: null, ...over,
+  });
+  it("counts months to a date", () => {
+    expect(monthsUntil("2026-12-10", "2027-06-01")).toBe(6);
+    expect(monthsUntil("2026-12-10", "2026-12-31")).toBe(1);
+  });
+  it("tracks a save goal from a linked account and projects the finish", () => {
+    const p = goalProgress(goal({ account_id: "a", monthly_cents: 200_00, target_date: "2027-03-01" }),
+      acct({ id: "a", current_cents: 400_00 }), "2026-12-10");
+    expect(p).toMatchObject({ done: 400_00, remaining: 600_00, ratio: 0.4, finishMonth: "2027-03-01", neededMonthly: 200_00, onTrack: true });
+  });
+  it("tracks a loan payoff against what was owed at the start", () => {
+    const p = goalProgress(goal({ kind: "payoff", account_id: "l", start_cents: 5_000_00, monthly_cents: 300_00 }),
+      acct({ id: "l", type: "loan", current_cents: 4_100_00 }), "2026-12-10");
+    expect(p).toMatchObject({ done: 900_00, remaining: 4_100_00, finishMonth: "2028-02-01", neededMonthly: null, onTrack: null });
+  });
+  it("uses the hand-entered amount without an account, and is behind when the plan is too small", () => {
+    const p = goalProgress(goal({ saved_cents: 100_00, monthly_cents: 50_00, target_date: "2027-03-01" }), undefined, "2026-12-10");
+    expect(p.remaining).toBe(900_00);
+    expect(p.neededMonthly).toBe(300_00);
+    expect(p.onTrack).toBe(false);
+  });
+  it("adds interest to the payoff time", () => {
+    expect(monthsToPayoff(1_200_00, 0, 100_00)).toBe(12);
+    // $10,000 at 6% paying $200/mo is 58 months.
+    expect(monthsToPayoff(10_000_00, 6, 200_00)).toBe(58);
+    expect(monthsToPayoff(10_000_00, 12, 100_00)).toBe(Infinity);
+    expect(monthsToPayoff(0, 5, 0)).toBe(0);
+    const p = goalProgress(goal({ kind: "payoff", account_id: "l", start_cents: 10_000_00, monthly_cents: 200_00 }),
+      acct({ id: "l", type: "loan", current_cents: 10_000_00, apr: 6 }), "2026-12-10");
+    expect(p.finishMonth).toBe("2031-10-01");
+  });
+});

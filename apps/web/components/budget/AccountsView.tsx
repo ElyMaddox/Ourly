@@ -24,6 +24,7 @@ import { Avatar } from "@/components/Avatar";
 import type { BudgetCtx } from "./shared";
 import { useState } from "react";
 import { LinkBankButton } from "./LinkBankButton";
+import { ManualAccounts } from "./ManualAccounts";
 
 function ago(iso: string | null): string {
   if (!iso) return "never";
@@ -37,7 +38,8 @@ function ago(iso: string | null): string {
 
 export function AccountsView({ data, ctx, families }: { data: BankData; ctx: BudgetCtx; families: FamilyWithMembers[] }) {
   if (ctx.scope.kind === "family") return <FamilyAccounts ctx={ctx} families={families} />;
-  const groups = groupAccountsByConnection(data.connections, data.accounts.filter((a) => a.user_id === ctx.me));
+  const mine = data.accounts.filter((a) => a.user_id === ctx.me);
+  const groups = groupAccountsByConnection(data.connections, mine.filter((a) => !a.manual));
   const refreshAll = useBudgetMutation((sb) => refreshBalances(sb));
   return (
     <div className="space-y-4">
@@ -56,6 +58,7 @@ export function AccountsView({ data, ctx, families }: { data: BankData; ctx: Bud
         </p>
       )}
       {groups.map((g) => <ConnectionCard key={g.connection.id} connection={g.connection} accounts={g.accounts} shares={data.shares} families={families} />)}
+      <ManualAccounts me={ctx.me} today={ctx.today} accounts={mine.filter((a) => a.manual)} shares={data.shares} families={families} />
     </div>
   );
 }
@@ -171,7 +174,13 @@ function AccountRow({ account: a, shares, families }: { account: BankAccount; sh
   );
 }
 
-function ShareSelect({ account, family, shares }: { account: BankAccount; family: FamilyWithMembers; shares: AccountShare[] }) {
+export function ShareSelect({ account, family, shares, balanceOnly }: {
+  account: BankAccount;
+  family: FamilyWithMembers;
+  shares: AccountShare[];
+  /** Hand-entered accounts have no transactions, so sharing is just on or off. */
+  balanceOnly?: boolean;
+}) {
   const level = shares.find((s) => s.account_id === account.id && s.family_id === family.id)?.level ?? "";
   const set = useBudgetMutation((sb, l: ShareLevel | null) => setAccountShare(sb, account.id, family.id, l));
   return (
@@ -180,8 +189,14 @@ function ShareSelect({ account, family, shares }: { account: BankAccount; family
       <select className="input w-auto py-0.5 text-xs" value={level} disabled={set.isPending}
         onChange={(e) => set.mutate((e.target.value || null) as ShareLevel | null)}>
         <option value="">Not shared</option>
-        <option value="full">Full</option>
-        <option value="balance">Balance only</option>
+        {balanceOnly ? (
+          <option value={level || "balance"}>Shared</option>
+        ) : (
+          <>
+            <option value="full">Full</option>
+            <option value="balance">Balance only</option>
+          </>
+        )}
       </select>
       {set.error && <span className="text-red-700">{set.error.message}</span>}
     </label>
@@ -216,7 +231,9 @@ function FamilyAccounts({ ctx, families }: { ctx: BudgetCtx; families: FamilyWit
                   <li key={a.id} className="flex items-center gap-3 py-2">
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-medium">{accountLabel(a)}</div>
-                      <div className="text-xs text-ink-muted">{ACCOUNT_GROUP_LABELS[accountGroup(a.type)]} · {level === "full" ? "Full" : "Balance only"}</div>
+                      <div className="text-xs text-ink-muted">
+                        {ACCOUNT_GROUP_LABELS[accountGroup(a.type)]} · {a.manual ? `added by hand${a.lender ? `, from ${a.lender}` : ""}` : level === "full" ? "Full" : "Balance only"}
+                      </div>
                     </div>
                     <div className="text-sm font-semibold tabular-nums">{a.current_cents == null ? "—" : formatMoney(a.current_cents, a.currency)}</div>
                   </li>
