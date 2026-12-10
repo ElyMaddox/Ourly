@@ -20,6 +20,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ItemEditor, type EditorTarget } from "@/components/ItemEditor";
 import { MonthGrid } from "@/components/MonthGrid";
 import { TimeGrid } from "@/components/TimeGrid";
+import { SearchDialog } from "@/components/SearchDialog";
 import { TodoPanel } from "@/components/TodoPanel";
 import { useToast } from "@/components/Toast";
 import { useAppData } from "@/lib/useAppData";
@@ -48,6 +49,7 @@ export default function PlannerPage() {
       return n;
     });
   const [editor, setEditor] = useState<EditorTarget | null>(null);
+  const [searching, setSearching] = useState(false);
   // Phones show one at a time (calendar or to-dos); wider screens show both side by side.
   const [showTodos, setShowTodos] = useState(true);
 
@@ -118,9 +120,9 @@ export default function PlannerPage() {
       await qc.invalidateQueries({ queryKey: ["items"] });
     }
   };
-  // Keyboard: T today, ←/→ (or J/K) previous/next, D/W/M view, N new item.
+  // Keyboard: T today, ←/→ (or J/K) previous/next, D/W/M view, N new item, / search.
   useEffect(() => {
-    if (editor) return;
+    if (editor || searching) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
       const t = e.target as HTMLElement | null;
@@ -133,12 +135,21 @@ export default function PlannerPage() {
       else if (key === "w") setView("week");
       else if (key === "m") setView("month");
       else if (key === "n") setEditor({ mode: "create" });
+      else if (key === "/") setSearching(true);
       else return;
       e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [editor, view, tz]);
+  }, [editor, searching, view, tz]);
+
+  // A search result: show its day on the calendar, then open it.
+  const pickResult = (item: ItemWithLinks) => {
+    setSearching(false);
+    const at = item.start_at ?? item.due_at;
+    if (at) setAnchor(new Date(at));
+    setEditor({ mode: "edit", item });
+  };
 
   const open = (occ: Occurrence) => setEditor({ mode: "edit", item: occ.item, occurrence: occ });
   const create = (start: Date, end: Date, allDay: boolean) => setEditor({ mode: "create", start, end, allDay });
@@ -165,6 +176,11 @@ export default function PlannerPage() {
           </div>
           <button className={showTodos ? "btn border-accent bg-accent-soft text-accent" : "btn"} aria-pressed={showTodos}
             onClick={() => setShowTodos((v) => !v)}>To-dos</button>
+          <button className="btn" title="Search (/)" aria-label="Search" onClick={() => setSearching(true)}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
+              <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+            </svg>
+          </button>
           <button className="btn-primary" title="New item (N)" onClick={() => setEditor({ mode: "create" })}>+ New</button>
         </div>
       </div>
@@ -212,6 +228,7 @@ export default function PlannerPage() {
         )}
       </div>
 
+      {searching && <SearchDialog app={app} onPick={pickResult} onClose={() => setSearching(false)} />}
       {editor && <ItemEditor target={editor} app={app} onClose={() => setEditor(null)} />}
     </div>
   );
