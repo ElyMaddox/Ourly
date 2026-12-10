@@ -68,9 +68,20 @@ export function reminderLabel(minutes: number, timed: boolean): string {
   return timed ? text : `${text} (9 AM)`;
 }
 
-/** Default reminder for a new item: to-dos with a date get one at the due time (or 9 AM). */
-export function defaultReminderMinutes(isTask: boolean, hasDate: boolean): number[] {
-  return isTask && hasDate ? [0] : [];
+/** Item types whose events get a reminder automatically. */
+export const AUTO_REMINDER_TYPE_KEYS = ["appointment"];
+/** Lead time of the automatic reminder for timed items. */
+export const AUTO_REMINDER_MINUTES = 60;
+
+/**
+ * Reminders a new item starts with: dated to-dos and Appointment events get one
+ * 1 hour before (9 AM on the day for items with no time). The database adds the
+ * same default for items made outside the editor (see the auto_reminders migration).
+ */
+export function defaultReminderMinutes(args: { isTask: boolean; typeKey: string | null | undefined; hasDate: boolean; timed: boolean }): number[] {
+  if (!args.hasDate) return [];
+  if (!args.isTask && !AUTO_REMINDER_TYPE_KEYS.includes(args.typeKey ?? "")) return [];
+  return [args.timed ? AUTO_REMINDER_MINUTES : 0];
 }
 
 /** True when the occurrence has a time of day (reminders count back from it). */
