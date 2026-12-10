@@ -4,7 +4,7 @@
  * comes back. The model call itself lives in the web app (server only), so
  * the provider (OpenAI or Anthropic) can change without touching this file.
  */
-import { MEAL_LIMITS, parseIngredientLines } from "./meals";
+import { MEAL_LIMITS, numberSteps, parseIngredientLines } from "./meals";
 
 /** What a scan fills into the meal editor. The person checks it before saving. */
 export interface ScannedRecipe {
@@ -36,7 +36,7 @@ export const RECIPE_SCAN_PROMPT = `You are reading photos of a recipe: a handwri
 Transcribe it faithfully into the JSON fields:
 - name: the recipe's title. If there is none, give a short plain name for the dish.
 - ingredients: one entry per ingredient, in the order written, with its amount and unit as written ("2 cups flour", "1 egg, beaten"). Write fractions as 1/2, 1/4 and so on. Do not add ingredients that are not on the card. Leave out section headings such as "For the sauce".
-- instructions: the steps as plain text, one step per line, numbered "1. ", "2. " and so on, keeping oven temperatures, times and pan sizes. Empty string if the card has no steps.
+- steps: the method, one array entry per step, in order. Do not number them or add bullets. Keep oven temperatures, times and pan sizes exactly as written. If the card writes the method as one paragraph, split it into steps at each new action (one or two sentences each). Leave out headings such as "Directions". Empty array if the card has no steps.
 - notes: anything else worth keeping, such as servings, who the recipe is from, or a tip in the margin. Empty string if none.
 - is_recipe: false if the photos do not show a recipe at all; then leave the other fields empty.
 
@@ -49,10 +49,10 @@ export const RECIPE_SCAN_SCHEMA = {
     is_recipe: { type: "boolean" },
     name: { type: "string" },
     ingredients: { type: "array", items: { type: "string" } },
-    instructions: { type: "string" },
+    steps: { type: "array", items: { type: "string" } },
     notes: { type: "string" },
   },
-  required: ["is_recipe", "name", "ingredients", "instructions", "notes"],
+  required: ["is_recipe", "name", "ingredients", "steps", "notes"],
   additionalProperties: false,
 } as const;
 
@@ -102,7 +102,11 @@ export function normalizeScannedRecipe(raw: unknown): ScannedRecipe {
   const ingredients = Array.isArray(r.ingredients)
     ? parseIngredientLines(r.ingredients.filter((x): x is string => typeof x === "string").join("\n"))
     : [];
-  const instructions = text(r.instructions, MEAL_LIMITS.instructions);
+  // Steps come back as an array; stored as numbered lines ("1. …") in meals.instructions.
+  const steps = Array.isArray(r.steps)
+    ? r.steps.filter((x): x is string => typeof x === "string")
+    : typeof r.instructions === "string" ? r.instructions.split(/\r?\n/) : [];
+  const instructions = text(numberSteps(steps), MEAL_LIMITS.instructions);
   const name = text(r.name, MEAL_LIMITS.name);
   if (r.is_recipe === false || (!name && !ingredients.length && !instructions)) {
     throw new RecipeScanError("That doesn't look like a recipe. Try a photo of the whole card.");
