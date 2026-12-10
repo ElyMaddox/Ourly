@@ -19,6 +19,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ExerciseLibrary } from "@/components/gym/ExerciseLibrary";
 import { ProgressView } from "@/components/gym/ProgressView";
 import { WorkoutEditor } from "@/components/gym/WorkoutEditor";
+import { useToast } from "@/components/Toast";
 import { useAppData, type AppData } from "@/lib/useAppData";
 
 type Tab = "workouts" | "exercises" | "progress";
@@ -37,6 +38,7 @@ export default function GymPage() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [progressExercise, setProgressExercise] = useState<string | null>(null);
   const unit: WeightUnit = app.me?.weight_unit === "kg" ? "kg" : "lb";
+  const toast = useToast();
   const changeUnit = useGymMutation((sb, u: WeightUnit) => setWeightUnit(sb, app.me!.id, u), [keys.profile]);
 
   // Keep the open workout in the URL hash so a refresh mid-workout comes back to it.
@@ -75,7 +77,7 @@ export default function GymPage() {
         </div>
         <div className="ml-auto flex items-center gap-1 text-sm" role="group" aria-label="Weight unit">
           {(["lb", "kg"] as const).map((u) => (
-            <button key={u} onClick={() => u !== unit && changeUnit.mutate(u)}
+            <button key={u} aria-pressed={unit === u} onClick={() => u !== unit && changeUnit.mutate(u, { onError: (e) => toast.fail("change the unit", e) })}
               className={`rounded-md px-2 py-1 ${unit === u ? "bg-accent-soft font-medium text-accent" : "text-ink-muted hover:bg-surface-muted"}`}>
               {u}
             </button>
