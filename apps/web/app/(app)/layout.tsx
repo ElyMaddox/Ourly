@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 import { Avatar } from "@/components/Avatar";
 import { applyTheme } from "@/lib/theme";
+import { registerServiceWorker } from "@/lib/push";
 
 const NAV = [
   { href: "/calendar", label: "Planner" },
@@ -54,6 +55,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     const { data: sub } = sb.auth.onAuthStateChange((_e, session) => setState(session ? "in" : "out"));
     return () => sub.subscription.unsubscribe();
   }, []);
+
+  // Keeps the notification worker installed and up to date for reminders.
+  useEffect(() => {
+    if (state === "in") void registerServiceWorker();
+  }, [state]);
 
   useEffect(() => {
     if (state === "out") router.replace(`/login?next=${encodeURIComponent(pathname)}`);

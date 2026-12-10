@@ -6,6 +6,8 @@ import { useEffect, useMemo, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 import { useAppData } from "@/lib/useAppData";
 import { ThemePicker } from "@/components/ThemePicker";
+import { NotificationSettings } from "@/components/NotificationSettings";
+import { disablePush } from "@/lib/push";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -198,9 +200,15 @@ export default function SettingsPage() {
         </section>
       )}
 
+      <NotificationSettings />
+
       <ChangePassword />
 
-      <button className="btn" onClick={() => void getSupabase().auth.signOut()}>Sign out</button>
+      <button className="btn" onClick={() => void (async () => {
+        // This device stops getting this person's reminders once they sign out.
+        await disablePush(sb).catch(() => {});
+        await getSupabase().auth.signOut();
+      })()}>Sign out</button>
     </div>
   );
 }
