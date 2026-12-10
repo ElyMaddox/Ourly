@@ -610,20 +610,20 @@ export type Database = {
       };
       plaid_tokens: {
         Row: {
-          access_token: string;
           connection_id: string;
+          token_secret_id: string;
           transactions_cursor: string | null;
           updated_at: string;
         };
         Insert: {
-          access_token: string;
           connection_id: string;
+          token_secret_id: string;
           transactions_cursor?: string | null;
           updated_at?: string;
         };
         Update: {
-          access_token?: string;
           connection_id?: string;
+          token_secret_id?: string;
           transactions_cursor?: string | null;
           updated_at?: string;
         };
@@ -1023,6 +1023,8 @@ export type Database = {
       create_family: { Args: { family_name: string }; Returns: string };
       create_family_invite: { Args: { fid: string }; Returns: string };
       join_family: { Args: { invite_code: string }; Returns: string };
+      plaid_token: { Args: { conn: string }; Returns: string };
+      save_plaid_token: { Args: { conn: string; token: string }; Returns: undefined };
     };
     Enums: {
       calendar_kind: "personal" | "family";
