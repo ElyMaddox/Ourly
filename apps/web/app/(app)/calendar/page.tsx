@@ -21,6 +21,7 @@ import { ItemEditor, type EditorTarget } from "@/components/ItemEditor";
 import { MonthGrid } from "@/components/MonthGrid";
 import { TimeGrid } from "@/components/TimeGrid";
 import { TodoPanel } from "@/components/TodoPanel";
+import { useToast } from "@/components/Toast";
 import { useAppData } from "@/lib/useAppData";
 
 /** Calendar and to-dos on one page: the calendar on the left, the to-do list beside it. */
@@ -28,6 +29,7 @@ export default function PlannerPage() {
   const app = useAppData();
   const sb = useClient();
   const qc = useQueryClient();
+  const toast = useToast();
   const [view, setView] = useState<CalendarView>("week");
   const [anchor, setAnchor] = useState(() => new Date());
   const [hidden, setHidden] = useState<Set<string>>(new Set());
@@ -95,8 +97,13 @@ export default function PlannerPage() {
   }, [view, anchor, tz, weekStart]);
 
   const toggleDone = async (occ: Occurrence) => {
-    await setCompleted(sb, occ.item, !occ.completedAt, occ.recurring ? occ.originalStart : undefined);
-    await qc.invalidateQueries({ queryKey: ["items"] });
+    try {
+      await setCompleted(sb, occ.item, !occ.completedAt, occ.recurring ? occ.originalStart : undefined);
+    } catch (e) {
+      toast.fail(occ.completedAt ? "un-check it" : "check it off", e);
+    } finally {
+      await qc.invalidateQueries({ queryKey: ["items"] });
+    }
   };
   // Dragging a block: a one-off item just moves; a repeating one moves only that occurrence.
   const move = async (occ: Occurrence, start: Date, end: Date) => {
@@ -104,6 +111,9 @@ export default function PlannerPage() {
       const times = { start_at: start.toISOString(), end_at: end.toISOString() };
       if (occ.recurring) await editSeries(sb, { item: occ.item, originalStart: occ.originalStart, mode: "this", changes: times });
       else await updateItem(sb, occ.item.id, times);
+    } catch (e) {
+      toast.fail("move it", e);
+      throw e; // lets the grid put the block back
     } finally {
       await qc.invalidateQueries({ queryKey: ["items"] });
     }
@@ -189,6 +199,7 @@ export default function PlannerPage() {
 function TimeZoneNotice({ app }: { app: ReturnType<typeof useAppData> }) {
   const sb = useClient();
   const qc = useQueryClient();
+  const toast = useToast();
   const [device, setDevice] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState(false);
   useEffect(() => {
@@ -208,8 +219,12 @@ function TimeZoneNotice({ app }: { app: ReturnType<typeof useAppData> }) {
         Ourly shows {city(me.time_zone)} time ({formatTime(now, me.time_zone)}), but this device is on {city(device)} time ({formatTime(now, device)}).
       </span>
       <button className="font-medium underline" onClick={async () => {
-        await updateMyProfile(sb, me.id, { time_zone: device });
-        await qc.invalidateQueries({ queryKey: keys.profile });
+        try {
+          await updateMyProfile(sb, me.id, { time_zone: device });
+          await qc.invalidateQueries({ queryKey: keys.profile });
+        } catch (e) {
+          toast.fail("change your time zone", e);
+        }
       }}>Use {city(device)} time</button>
       <button className="text-sky-700" onClick={() => { localStorage.setItem("ourly.tzDismissed", device); setDismissed(true); }}>Keep</button>
     </div>

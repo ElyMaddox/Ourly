@@ -22,6 +22,7 @@ import { createItem, keys, scheduleItem, setCompleted, setProgress, setUrgency, 
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "./Avatar";
+import { useToast } from "./Toast";
 import type { EditorTarget } from "./ItemEditor";
 import type { AppData } from "@/lib/useAppData";
 
@@ -49,6 +50,7 @@ export function TodoPanel({ app, onEdit, show }: {
 }) {
   const sb = useClient();
   const qc = useQueryClient();
+  const toast = useToast();
   const { groups, archived, isLoading } = useTodos(app.me?.archive_after_days ?? 3, show);
   const { today } = useTodayTodos(app.tz, show);
   const [tab, setTab] = useState<"all" | "today">("all");
@@ -64,23 +66,33 @@ export function TodoPanel({ app, onEdit, show }: {
 
   const refresh = () => qc.invalidateQueries({ queryKey: keys.items });
 
-  /** Change one task in the cached list right away, then save. */
-  async function optimistic(id: string, patch: Partial<ItemWithLinks>, save: () => Promise<unknown>) {
+  /** Change one task in the cached list right away, then save. On failure the refresh puts it back. */
+  async function optimistic(id: string, patch: Partial<ItemWithLinks>, save: () => Promise<unknown>, what = "save that") {
     await qc.cancelQueries({ queryKey: keys.tasks });
     qc.setQueryData<ItemWithLinks[]>(keys.tasks, (old) => old?.map((t) => (t.id === id ? { ...t, ...patch } : t)));
     try {
       await save();
+    } catch (e) {
+      toast.fail(what, e);
     } finally {
       void refresh();
     }
   }
 
+  const [adding, setAdding] = useState(false);
   async function quickAdd(e: React.FormEvent) {
     e.preventDefault();
-    if (!title.trim() || !app.personalCalendar) return;
-    await createItem(sb, { title: title.trim(), is_task: true, urgency, time_zone: app.tz }, [app.personalCalendar.id]);
-    setTitle("");
-    await refresh();
+    if (!title.trim() || !app.personalCalendar || adding) return;
+    setAdding(true);
+    try {
+      await createItem(sb, { title: title.trim(), is_task: true, urgency, time_zone: app.tz }, [app.personalCalendar.id]);
+      setTitle("");
+      await refresh();
+    } catch (err) {
+      toast.fail("add that to-do", err);
+    } finally {
+      setAdding(false);
+    }
   }
 
   // Dragging a row between urgency tiers (mouse and touch).
@@ -100,7 +112,7 @@ export function TodoPanel({ app, onEdit, show }: {
       moveRef.current = null;
       setMove(null);
       if (m?.over && m.over !== (m.item.urgency ?? 3)) {
-        void optimistic(m.item.id, { urgency: m.over }, () => setUrgency(sb, m.item.id, m.over!));
+        void optimistic(m.item.id, { urgency: m.over }, () => setUrgency(sb, m.item.id, m.over!), "change the urgency");
       }
     };
     window.addEventListener("pointermove", onMove);
@@ -117,12 +129,12 @@ export function TodoPanel({ app, onEdit, show }: {
   const actions: Actions = {
     toggle: (item) => {
       const done = !item.completed_at;
-      void optimistic(item.id, { completed_at: done ? new Date().toISOString() : null }, () => setCompleted(sb, item, done));
+      void optimistic(item.id, { completed_at: done ? new Date().toISOString() : null }, () => setCompleted(sb, item, done), done ? "check it off" : "un-check it");
     },
     open: (item) => onEdit({ mode: "edit", item }),
     schedule: (item) => onEdit({ mode: "edit", item, focusSchedule: true }),
-    unschedule: async (item) => { await scheduleItem(sb, item.id, null, null); await refresh(); },
-    progress: (item, value) => void optimistic(item.id, { progress: value }, () => setProgress(sb, item.id, value)),
+    unschedule: (item) => void optimistic(item.id, { start_at: null, end_at: null, rrule: null }, () => scheduleItem(sb, item.id, null, null), "unschedule it"),
+    progress: (item, value) => void optimistic(item.id, { progress: value }, () => setProgress(sb, item.id, value), "save progress"),
     startMove: (item, e) => {
       e.preventDefault();
       const m = { item, x: e.clientX, y: e.clientY, over: (item.urgency ?? 3) as UrgencyLevel };
@@ -134,7 +146,7 @@ export function TodoPanel({ app, onEdit, show }: {
   return (
     <div className={`flex h-full flex-col ${move ? "cursor-grabbing select-none" : ""}`}>
       <form onSubmit={quickAdd} className="flex items-center gap-2 border-b border-line p-2">
-        <input className="input min-w-0 flex-1" placeholder="Add a to-do…" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <input className="input min-w-0 flex-1" placeholder="Add a to-do…" aria-label="New to-do" value={title} onChange={(e) => setTitle(e.target.value)} />
         <div className="flex gap-1">
           {URGENCY_LEVELS.map((u) => (
             <button type="button" key={u.level} title={u.label} aria-label={`Urgency: ${u.label}`} onClick={() => setNewUrgency(u.level)}
@@ -142,7 +154,7 @@ export function TodoPanel({ app, onEdit, show }: {
               style={{ background: u.color, borderColor: urgency === u.level ? "var(--color-ink)" : u.color }} />
           ))}
         </div>
-        <button className="btn-primary px-2.5">Add</button>
+        <button className="btn-primary px-2.5" disabled={adding}>Add</button>
       </form>
 
       <div className="flex items-center gap-1 border-b border-line px-2 py-1.5 text-sm" role="tablist">
