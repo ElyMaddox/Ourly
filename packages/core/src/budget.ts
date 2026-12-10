@@ -507,3 +507,36 @@ export function spendingByPerson(txs: BankTransaction[], categories: BudgetCateg
     return { user_id, spent: s.spent, income: s.income, byCategory: s.byCategory };
   }).sort((a, b) => b.spent - a.spent);
 }
+
+export interface MerchantTotal {
+  /** merchantKey: lowercase, spacing normalized. */
+  key: string;
+  /** The name as most often shown. */
+  name: string;
+  logo_url: string | null;
+  /** Spending (expense categories), refunds subtracted. */
+  cents: number;
+  count: number;
+}
+
+/** Spending per merchant (retailer) in a range, biggest first. Same rules as summarizeSpending. */
+export function spendingByMerchant(txs: BankTransaction[], categories: BudgetCategory[], range: DayRange): MerchantTotal[] {
+  const byId = new Map(categories.map((c) => [c.id, c]));
+  const other = categories.find((c) => c.key === "other");
+  const totals = new Map<string, MerchantTotal & { names: Map<string, number> }>();
+  for (const tx of txs) {
+    if (tx.hidden || !inRange(tx.date, range)) continue;
+    if (categoryOf(tx, byId, other)?.kind !== "expense") continue;
+    const key = merchantKey(tx);
+    const t = totals.get(key) ?? { key, name: "", logo_url: null, cents: 0, count: 0, names: new Map() };
+    const shown = (tx.merchant_name || tx.name).trim();
+    t.names.set(shown, (t.names.get(shown) ?? 0) + 1);
+    t.logo_url ??= tx.logo_url;
+    t.cents += tx.amount_cents;
+    t.count++;
+    totals.set(key, t);
+  }
+  return [...totals.values()]
+    .map(({ names, ...t }) => ({ ...t, name: [...names].sort((a, b) => b[1] - a[1])[0]![0] }))
+    .sort((a, b) => b.cents - a.cents || a.name.localeCompare(b.name));
+}
