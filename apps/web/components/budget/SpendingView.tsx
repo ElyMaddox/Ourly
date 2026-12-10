@@ -1,5 +1,7 @@
 "use client";
-import { accountLabel, categoryOf, formatMoney, merchantKey, periodRange, spendingByMerchant, summarizeSpending, type PeriodKind } from "@ourly/core";
+import { accountLabel, categoryOf, formatMoney, merchantKey, periodRange, spendingAverages, spendingByMerchant, spendingSeries, summarizeSpending, type PeriodKind } from "@ourly/core";
+import { RetailersCard } from "./RetailersCard";
+import { Kpi, SpendChart } from "./SpendChart";
 import { useTransactions } from "@ourly/data";
 import { useMemo, useState } from "react";
 import { CategoryDot, CategoryOptions, fmtDay, PeriodPicker, type BudgetCtx } from "./shared";
@@ -14,13 +16,14 @@ export function SpendingView({ ctx, period, setPeriod, initialCategory, initialP
   initialMerchant?: string;
 }) {
   const range = periodRange(period, ctx.today, ctx.weekStart);
+  // Charts stop at today, so a running period has no empty future bars.
+  const chartRange = { start: range.start, end: range.end < ctx.today ? range.end : ctx.today < range.start ? range.start : ctx.today };
   const q = useTransactions(range);
   const [categoryId, setCategoryId] = useState(initialCategory ?? "");
   const [accountId, setAccountId] = useState("");
   const [search, setSearch] = useState("");
   const [personId, setPersonId] = useState(initialPerson ?? "");
   const [merchant, setMerchant] = useState(initialMerchant ?? "");
-  const [showMerchants, setShowMerchants] = useState(false);
   const other = ctx.categories.find((c) => c.key === "other");
 
   const allInScope = useMemo(() => (q.data ?? []).filter((t) => ctx.spendingIds.has(t.account_id)), [q.data, ctx.spendingIds]);
@@ -39,6 +42,12 @@ export function SpendingView({ ctx, period, setPeriod, initialCategory, initialP
   const merchantInfo = merchant ? merchants.find((m) => m.key === merchant) : undefined;
   /** Spending among the filtered list, so a search or merchant filter shows its own total. */
   const filteredSpent = useMemo(() => summarizeSpending(shown, ctx.categories, range).spent, [shown, ctx.categories, range.start, range.end]); // eslint-disable-line react-hooks/exhaustive-deps
+  const series = useMemo(() => spendingSeries(inScope, ctx.categories, chartRange, { categoryId: categoryId || undefined, merchant: merchant || undefined }),
+    [inScope, ctx.categories, chartRange.start, chartRange.end, categoryId, merchant]); // eslint-disable-line react-hooks/exhaustive-deps
+  const avg = spendingAverages(series, chartRange, ctx.today);
+  const selectedCategory = categoryId ? ctx.categoryById.get(categoryId) : undefined;
+  const selectionName = [selectedCategory?.name, merchantInfo?.name].filter(Boolean).join(" at ") || "All spending";
+  const money = (c: number) => formatMoney(c, "USD", { whole: true });
   const filtering = Boolean(categoryId || accountId || merchant || search.trim() || personId);
   const byDay = useMemo(() => {
     const m = new Map<string, typeof shown>();
@@ -73,32 +82,27 @@ export function SpendingView({ ctx, period, setPeriod, initialCategory, initialP
       )}
 
       <section className="card p-3">
-        <button className="flex w-full items-center justify-between text-left" onClick={() => setShowMerchants(!showMerchants)} aria-expanded={showMerchants}>
-          <h2>Top retailers</h2>
-          <span className="text-xs text-ink-muted">{showMerchants ? "Hide" : `Show all ${merchants.length}`}</span>
-        </button>
-        <ul className="mt-2 divide-y divide-line">
-          {(showMerchants ? merchants : merchants.slice(0, 5)).map((m) => (
-            <li key={m.key}>
-              <button className={`flex w-full items-center gap-2 py-1.5 text-left text-sm ${merchant === m.key ? "font-semibold text-accent" : ""}`}
-                onClick={() => setMerchant(merchant === m.key ? "" : m.key)}>
-                {m.logo_url ? <img src={m.logo_url} alt="" className="h-5 w-5 rounded-full object-cover" /> : <span className="h-5 w-5 rounded-full bg-surface-muted" />}
-                <span className="min-w-0 flex-1 truncate">{m.name}</span>
-                <span className="text-xs text-ink-muted">{m.count}×</span>
-                <span className="w-20 text-right tabular-nums">{formatMoney(m.cents, "USD", { whole: true })}</span>
-              </button>
-            </li>
-          ))}
-          {merchants.length === 0 && <li className="py-1.5 text-sm text-ink-muted">No spending in this period.</li>}
-        </ul>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="flex-1">{selectionName}</h2>
+          {(categoryId || merchant) && (
+            <button className="btn-ghost text-xs" onClick={() => { setCategoryId(""); setMerchant(""); }}>Show all spending</button>
+          )}
+        </div>
+        <p className="mb-2 text-xs text-ink-muted">Tap a category or retailer to chart it.</p>
+        {q.isLoading ? <p className="text-sm text-ink-muted">Loading…</p> : (
+          <SpendChart points={series} showIncome={!categoryId && !merchant} label={`${selectionName} over the period`} />
+        )}
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <Kpi label="Total" value={money(avg.spent)} note={`${avg.count} purchase${avg.count === 1 ? "" : "s"}`} />
+          <Kpi label="Avg per day" value={money(avg.perDay)} note={avg.days ? `over ${avg.days} day${avg.days === 1 ? "" : "s"}` : undefined} />
+          <Kpi label="Avg per week" value={money(avg.perWeek)} />
+          <Kpi label="Avg per month" value={money(avg.perMonth)} />
+          <Kpi label="Avg purchase" value={money(avg.perPurchase)} />
+          <Kpi label="Share of spending" value={summary.spent > 0 ? `${Math.round((avg.spent / summary.spent) * 100)}%` : "—"} />
+        </div>
       </section>
 
-      {merchantInfo && (
-        <div className="flex items-center gap-2 rounded-md bg-accent-soft px-3 py-2 text-sm">
-          <span className="flex-1"><b>{merchantInfo.name}</b>: {formatMoney(merchantInfo.cents, "USD")} over {merchantInfo.count} purchase{merchantInfo.count === 1 ? "" : "s"}, {formatMoney(Math.round(merchantInfo.cents / Math.max(1, merchantInfo.count)), "USD")} average</span>
-          <button className="btn-ghost text-xs" onClick={() => setMerchant("")}>Clear</button>
-        </div>
-      )}
+      <RetailersCard merchants={merchants} selected={merchant} onSelect={(key) => setMerchant(merchant === key ? "" : key)} />
 
       <div className="flex flex-wrap gap-2">
         <input className="input min-w-0 flex-1 sm:max-w-xs" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} />
