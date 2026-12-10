@@ -1,14 +1,17 @@
-import { URGENCY_LEVELS, type UrgencyLevel } from "@ourly/core";
+import { URGENCY_LEVELS, formatDate, formatTime, parseQuickAdd, type UrgencyLevel } from "@ourly/core";
 import { createItem, keys, useClient } from "@ourly/data";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Alert, Pressable, View } from "react-native";
 import type { AppData } from "@/lib/appData";
 import { success } from "@/lib/haptics";
 import { useColors } from "@/lib/theme";
-import { Field, IconButton } from "./ui";
+import { Field, IconButton, Text } from "./ui";
 
-/** Type a to-do and hit return. `due` makes it due that day (all day). */
+/**
+ * Type a to-do and hit return. `due` makes it due that day (all day). Without it,
+ * a day or time at the end ("call vet tomorrow 3pm") sets the due date, like the website.
+ */
 export function QuickAdd({ app, due, placeholder = "Add a to-do…" }: { app: AppData; due?: Date; placeholder?: string }) {
   const sb = useClient();
   const qc = useQueryClient();
@@ -17,14 +20,20 @@ export function QuickAdd({ app, due, placeholder = "Add a to-do…" }: { app: Ap
   const [urgency, setUrgency] = useState<UrgencyLevel>(3);
   const [busy, setBusy] = useState(false);
 
+  const parsed = useMemo(() => (due ? null : parseQuickAdd(title, new Date(), app.tz)), [title, due, app.tz]);
+
   async function add() {
-    const t = title.trim();
+    const t = (parsed?.title ?? title).trim();
     if (!t || !app.personalCalendar || busy) return;
     setBusy(true);
     try {
       await createItem(
         sb,
-        { title: t, is_task: true, urgency, time_zone: app.tz, ...(due ? { due_at: due.toISOString(), all_day: true } : {}) },
+        { title: t, is_task: true, urgency, time_zone: app.tz, ...(due
+            ? { due_at: due.toISOString(), all_day: true }
+            : parsed?.due
+              ? { due_at: parsed.due.toISOString(), all_day: parsed.allDay }
+              : {}) },
         [app.personalCalendar.id],
       );
       success();
@@ -51,6 +60,12 @@ export function QuickAdd({ app, due, placeholder = "Add a to-do…" }: { app: Ap
         />
         <IconButton icon="plus.circle.fill" label="Add to-do" onPress={add} size={30} />
       </View>
+      {parsed?.due && (
+        <Text tone="accent" size={13} style={{ paddingLeft: 4 }}>
+          Due {formatDate(parsed.due, app.tz, { weekday: "short", month: "short", day: "numeric" })}
+          {parsed.allDay ? "" : ` ${formatTime(parsed.due, app.tz)}`}
+        </Text>
+      )}
       <View style={{ flexDirection: "row", gap: 10, paddingLeft: 4 }} accessibilityLabel="Urgency for the new to-do">
         {URGENCY_LEVELS.map((u) => (
           <Pressable

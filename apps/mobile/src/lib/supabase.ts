@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import type { Database, OurlyClient } from "@ourly/data";
+import { setPlaidBaseUrl, type Database, type OurlyClient } from "@ourly/data";
 import { createClient } from "@supabase/supabase-js";
 import { AppState } from "react-native";
 import { config } from "./config";
@@ -22,3 +22,6 @@ AppState.addEventListener("change", (state) => {
   if (state === "active") supabase.auth.startAutoRefresh();
   else supabase.auth.stopAutoRefresh();
 });
+
+// Bank linking runs on the website's server routes; point them at the live site.
+setPlaidBaseUrl(config.webUrl);

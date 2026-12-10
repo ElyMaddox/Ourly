@@ -3,12 +3,27 @@
 Expo (SDK 58) app that shares `@ourly/core`, `@ourly/data` and `@ourly/theme` with the website.
 Same Supabase project, same accounts, same data.
 
-**Tabs:** Today (overdue, today's schedule, what's due), Calendar (month grid + day agenda),
-To-dos (by urgency, with progress fill), Shopping (the family list, grouped by aisle, live),
-Settings (name, week start, theme, sign out).
-Tap anything to edit it; press and hold a to-do or shopping item for quick actions.
-Repeating to-dos tick off one day at a time, like on the website.
-Budget, GymView and family invites stay on the website for now (Settings links to them).
+**Same features as the website**, laid out for a phone:
+
+- **Planner:** Calendar and To-dos on one tab (switch at the top). Day, week and month views,
+  Today and ‹ › buttons, a "Show" filter per calendar, search (magnifier), the time zone
+  notice and the unknown-type warning. Tap an empty slot to add there, tap a day header for an
+  all-day item. Press and hold a block, then drag to move it (across days in week view); press
+  and hold its bottom edge to change its length. Month: tap a day to open it.
+- **To-dos:** quick add with urgency dots (a day or time at the end sets the due date),
+  All / Due today with overdue on top, the archive. Each row fills with progress: drag the
+  strip under it. Press and hold a row to move it to another urgency, schedule/unschedule it,
+  set progress or delete it.
+- **Item editor:** everything on the web, including "next N events", Duplicate and Created by.
+- **Shopping:** the family list, grouped by aisle, live.
+- **Gym:** workouts (stats, repeat a workout), the set-by-set workout editor with last time's
+  numbers, the exercise library with custom exercises, and progress charts. lb/kg switch.
+- **Budget:** Overview, Spending, Budgets and Accounts, for you or a family. Link a bank with
+  Plaid's iPhone SDK (it uses the website's `/api/plaid` routes, so the site must be live).
+- **Settings:** theme, name, color, time zone, week start, archive days, event type colors,
+  custom types, family types, change password, sign out. **Family** (from Settings): members,
+  invite (share sheet with link and code), join with a code, leave, create.
+  `ourly://join/CODE` also joins.
 
 **Widget:** "Due today" home-screen widget (small, medium, large, and lock screen), built in
 SwiftUI in `targets/widget`. The app writes the next 7 days of lists into a shared App Group,
@@ -63,8 +78,16 @@ Long-press the home screen > Edit > Add Widget > search "Ourly" > pick a size.
 
 ### Quick look without building (Expo Go)
 
-`npx expo start` in `apps/mobile`, then scan the QR code with the Expo Go app. Everything
-except the widget works there.
+Not anymore: the app now uses native modules (Plaid, SVG charts) that Expo Go doesn't have.
+Use `npx expo run:ios` (above), which makes a development build with them.
+
+### Bank linking on the phone (Plaid)
+
+In the Plaid Dashboard (Developers > API > Allowed iOS bundle IDs, or the
+"Link customization / OAuth" settings), add the bundle ID `com.elymaddox.ourly` for each
+environment you use. Banks that sign in with OAuth (Chase, for example) may also need a
+redirect URI; if one fails, check Plaid's iOS OAuth guide. The link token comes from the
+website, so nothing secret is in the app.
 
 ### TestFlight later (optional)
 

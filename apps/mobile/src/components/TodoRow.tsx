@@ -5,10 +5,12 @@
  */
 import {
   URGENCY_LEVELS,
+  clampProgress,
   formatDate,
   formatTime,
   nextOpenOccurrence,
   occurrenceOnDay,
+  progressAt,
   shownProgress,
   urgencyInfo,
   type ItemWithLinks,
@@ -16,8 +18,9 @@ import {
   type TodoNode,
   type UrgencyLevel,
 } from "@ourly/core";
-import { deleteItem, keys, setCompleted, setProgress, setUrgency, useClient, useTaskOverrides, useTodos } from "@ourly/data";
-import { useMemo } from "react";
+import { deleteItem, keys, scheduleItem, setCompleted, setProgress, setUrgency, useClient, useTaskOverrides, useTodos } from "@ourly/data";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useQueryClient } from "@tanstack/react-query";
 import { SymbolView } from "expo-symbols";
 import { ActionSheetIOS, Alert, Pressable, View } from "react-native";
@@ -84,6 +87,14 @@ export function useTodoActions(tz: string, which: "today" | "next") {
       tap();
       void optimistic(item.id, { urgency: level }, () => setUrgency(sb, item.id, level));
     },
+    /** Opens the editor on "Time block" so a time can be picked. */
+    schedule(item: ItemWithLinks) {
+      openEditor({ mode: "edit", item, focusSchedule: true });
+    },
+    unschedule(item: ItemWithLinks) {
+      tap();
+      void optimistic(item.id, { start_at: null, end_at: null, rrule: null }, () => scheduleItem(sb, item.id, null, null));
+    },
     remove(item: ItemWithLinks) {
       Alert.alert(`Delete "${item.title}"?`, item.rrule ? "This deletes every repeat." : undefined, [
         { text: "Cancel", style: "cancel" },
@@ -115,30 +126,151 @@ function describeWhen(item: ItemWithLinks, startAt: Date | null, dueAt: Date | n
 }
 
 function showMenu(item: ItemWithLinks, actions: TodoActions) {
-  const progressSteps = [0, 25, 50, 75];
-  const opts = [
-    ...progressSteps.map((p) => `Progress ${p}%`),
-    "Change urgency…",
-    "Edit",
-    "Delete",
-    "Cancel",
-  ];
-  ActionSheetIOS.showActionSheetWithOptions(
-    { title: item.title, options: opts, destructiveButtonIndex: opts.length - 2, cancelButtonIndex: opts.length - 1 },
-    (i) => {
-      if (i < progressSteps.length) actions.progress(item, progressSteps[i]!);
-      else if (opts[i] === "Change urgency…") {
-        const labels = [...URGENCY_LEVELS.map((u) => u.label), "Cancel"];
+  const done = !!item.completed_at;
+  const opts: { label: string; run: () => void; destructive?: boolean }[] = [
+    { label: "Edit", run: () => openEditor({ mode: "edit", item }) },
+    ...(done || item.parent_id
+      ? []
+      : item.start_at
+        ? [{ label: "Unschedule", run: () => actions.unschedule(item) }]
+        : [{ label: "Schedule…", run: () => actions.schedule(item) }]),
+    {
+      label: "Move to urgency…",
+      run: () => {
+        const labels = [...URGENCY_LEVELS.map((u) => `${u.level === (item.urgency ?? 3) ? "✓ " : ""}${u.label}`), "Cancel"];
         ActionSheetIOS.showActionSheetWithOptions(
-          { title: "Urgency", options: labels, cancelButtonIndex: labels.length - 1 },
+          {
+            title: "Urgency",
+            options: labels,
+            cancelButtonIndex: labels.length - 1,
+          },
           (j) => {
             const u = URGENCY_LEVELS[j];
             if (u) actions.urgency(item, u.level);
           },
         );
-      } else if (opts[i] === "Edit") openEditor({ mode: "edit", item });
-      else if (opts[i] === "Delete") actions.remove(item);
+      },
     },
+    ...[0, 25, 50, 75].map((p) => ({
+      label: `Progress ${p}%`,
+      run: () => actions.progress(item, p),
+    })),
+    { label: "Delete", run: () => actions.remove(item), destructive: true },
+  ];
+  const labels = [...opts.map((o) => o.label), "Cancel"];
+  ActionSheetIOS.showActionSheetWithOptions(
+    {
+      title: item.title,
+      options: labels,
+      destructiveButtonIndex: opts.findIndex((o) => o.destructive),
+      cancelButtonIndex: labels.length - 1,
+    },
+    (i) => opts[i]?.run(),
+  );
+}
+
+/**
+ * The strip along the bottom of a row: drag sideways to set progress in 5% notches,
+ * or tap to jump to a spot. Vertical swipes still scroll the list.
+ */
+function ProgressStrip({ item, value, color, onChange }: { item: ItemWithLinks; value: number; color: string; onChange: (v: number) => void }) {
+  const c = useColors();
+  const [width, setWidth] = useState(1);
+  const [drag, setDrag] = useState<number | null>(null);
+  const from = useRef(value);
+  const shown = drag ?? value;
+  // Keep the dragged value on screen until the list catches up.
+  useEffect(() => {
+    if (drag !== null && drag === value) setDrag(null);
+  }, [value, drag]);
+  const last = useRef(value);
+  const pan = Gesture.Pan()
+    .activeOffsetX([-6, 6])
+    .failOffsetY([-12, 12])
+    .runOnJS(true)
+    .onStart(() => {
+      from.current = value;
+      last.current = value;
+      setDrag(value);
+    })
+    .onUpdate((e) => {
+      const v = clampProgress(from.current + (e.translationX / width) * 100);
+      if (v !== last.current) {
+        last.current = v;
+        tap();
+      }
+      setDrag(v);
+    })
+    .onEnd((e) => {
+      const v = clampProgress(from.current + (e.translationX / width) * 100);
+      if (v === value) setDrag(null);
+      else onChange(v);
+    });
+  const press = Gesture.Tap()
+    .runOnJS(true)
+    .onEnd((e, ok) => {
+      if (!ok) return;
+      const v = progressAt(e.x, width);
+      if (v !== value) {
+        setDrag(v);
+        onChange(v);
+      }
+    });
+  return (
+    <GestureDetector gesture={Gesture.Exclusive(pan, press)}>
+      <View
+        accessible
+        accessibilityRole="adjustable"
+        accessibilityLabel={`Progress for ${item.title}`}
+        accessibilityValue={{ min: 0, max: 100, now: shown, text: `${shown}%` }}
+        onAccessibilityAction={(e) => {
+          if (e.nativeEvent.actionName === "increment") onChange(clampProgress(value + 10));
+          if (e.nativeEvent.actionName === "decrement") onChange(clampProgress(value - 10));
+        }}
+        accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+        onLayout={(e) => setWidth(e.nativeEvent.layout.width || 1)}
+        style={{
+          height: 18,
+          marginTop: -6,
+          justifyContent: "center",
+          paddingHorizontal: 0,
+        }}
+      >
+        <View
+          style={{
+            height: 5,
+            borderRadius: 3,
+            backgroundColor: c.line,
+            marginHorizontal: 14,
+          }}
+        >
+          <View
+            style={{
+              width: `${shown}%`,
+              height: 5,
+              borderRadius: 3,
+              backgroundColor: color,
+            }}
+          />
+          <View
+            style={{
+              position: "absolute",
+              left: `${shown}%`,
+              top: -5,
+              width: 15,
+              height: 15,
+              marginLeft: -7,
+              borderRadius: 8,
+              backgroundColor: color,
+              borderWidth: 2,
+              borderColor: c.surface,
+              opacity: drag !== null ? 1 : 0.85,
+              transform: [{ scale: drag !== null ? 1.2 : 1 }],
+            }}
+          />
+        </View>
+      </View>
+    </GestureDetector>
   );
 }
 
@@ -161,6 +293,9 @@ export function TodoRow({
   const done = occ ? !!occ.completedAt : !!item.completed_at;
   const fill = urgencyInfo(item.urgency).color;
   const progress = done ? 100 : shownProgress({ ...item, completed_at: null });
+  const [dragged, setDragged] = useState<number | null>(null);
+  useEffect(() => setDragged(null), [item.progress]);
+  const fillWidth = dragged ?? progress;
   const { color: typeColor, type, unknown } = app.colorFor(item.type_id);
   const startAt = occ ? (occ.kind === "block" ? occ.start : null) : item.start_at ? new Date(item.start_at) : null;
   const dueAt = occ ? (occ.kind === "due" ? occ.start : null) : item.due_at ? new Date(item.due_at) : null;
@@ -172,15 +307,7 @@ export function TodoRow({
 
   return (
     <>
-      <Pressable
-        onPress={() => openEditor({ mode: "edit", item, occurrence: occ ?? undefined })}
-        onLongPress={() => {
-          tap();
-          showMenu(item, actions);
-        }}
-        accessibilityHint="Opens the to-do. Press and hold for quick actions."
-        style={({ pressed }) => ({ backgroundColor: pressed ? c.surfaceMuted : c.surface })}
-      >
+      <View style={{ backgroundColor: c.surface }}>
         <View
           pointerEvents="none"
           style={{
@@ -188,79 +315,133 @@ export function TodoRow({
             left: 0,
             top: 0,
             bottom: 0,
-            width: `${progress}%`,
+            width: `${fillWidth}%`,
             backgroundColor: fill,
             opacity: done ? 0.08 : 0.16,
           }}
         />
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingRight: 14, paddingLeft: 14 + depth * 26 }}>
-          <Checkbox checked={done} color={fill} onPress={() => actions.toggle(item, occ)} label={`Done: ${item.title}`} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text
-              numberOfLines={2}
-              weight={done ? "regular" : "medium"}
-              tone={done ? "muted" : "ink"}
-              style={done ? { textDecorationLine: "line-through" } : undefined}
-            >
-              {occ?.title ?? item.title}
-            </Text>
-            {(type || when || item.rrule || shared || node.children.length > 0) && (
-              <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 10, rowGap: 2, marginTop: 2 }}>
-                {type && (
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                    <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: typeColor }} />
+        <Pressable
+          onPress={() => openEditor({ mode: "edit", item, occurrence: occ ?? undefined })}
+          onLongPress={() => {
+            tap();
+            showMenu(item, actions);
+          }}
+          accessibilityHint="Opens the to-do. Press and hold to schedule, change urgency or delete."
+          style={({ pressed }) => ({
+            backgroundColor: pressed ? "rgba(0,0,0,0.04)" : "transparent",
+          })}
+        >
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 12,
+              paddingVertical: 12,
+              paddingRight: 14,
+              paddingLeft: 14 + depth * 26,
+            }}
+          >
+            <Checkbox checked={done} color={fill} onPress={() => actions.toggle(item, occ)} label={`Done: ${item.title}`} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text
+                numberOfLines={2}
+                weight={done ? "regular" : "medium"}
+                tone={done ? "muted" : "ink"}
+                style={done ? { textDecorationLine: "line-through" } : undefined}
+              >
+                {occ?.title ?? item.title}
+              </Text>
+              {(type || when || item.rrule || shared || node.children.length > 0) && (
+                <View
+                  style={{
+                    flexDirection: "row",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    columnGap: 10,
+                    rowGap: 2,
+                    marginTop: 2,
+                  }}
+                >
+                  {type && (
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 4,
+                      }}
+                    >
+                      <View
+                        style={{
+                          width: 8,
+                          height: 8,
+                          borderRadius: 4,
+                          backgroundColor: typeColor,
+                        }}
+                      />
+                      <Text tone="muted" size={12}>
+                        {unknown ? "⚠ " : ""}
+                        {type.name}
+                      </Text>
+                    </View>
+                  )}
+                  {when && (
+                    <Text size={12} tone={overdue ? "danger" : "muted"} weight={overdue ? "semibold" : "regular"}>
+                      {when}
+                    </Text>
+                  )}
+                  {item.rrule && <SymbolView name="repeat" size={12} tintColor={c.inkMuted} />}
+                  {shared && <SymbolView name="person.2.fill" size={12} tintColor={c.inkMuted} />}
+                  {node.children.length > 0 && (
                     <Text tone="muted" size={12}>
-                      {unknown ? "⚠ " : ""}
-                      {type.name}
+                      {subDone}/{node.children.length} subtasks
+                    </Text>
+                  )}
+                </View>
+              )}
+            </View>
+            {fillWidth > 0 && fillWidth < 100 && (
+              <Text size={12} weight="bold" style={{ color: fill, fontVariant: ["tabular-nums"] }}>
+                {fillWidth}%
+              </Text>
+            )}
+            {assignees.length > 0 && (
+              <View style={{ flexDirection: "row" }}>
+                {assignees.map((p, i) => (
+                  <View
+                    key={p.id}
+                    style={{
+                      width: 22,
+                      height: 22,
+                      borderRadius: 11,
+                      backgroundColor: p.avatar_color,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      marginLeft: i ? -6 : 0,
+                      borderWidth: 1.5,
+                      borderColor: c.surface,
+                    }}
+                  >
+                    <Text size={10} weight="bold" style={{ color: "#fff" }}>
+                      {p.display_name.slice(0, 1).toUpperCase()}
                     </Text>
                   </View>
-                )}
-                {when && (
-                  <Text size={12} tone={overdue ? "danger" : "muted"} weight={overdue ? "semibold" : "regular"}>
-                    {when}
-                  </Text>
-                )}
-                {item.rrule && <SymbolView name="repeat" size={12} tintColor={c.inkMuted} />}
-                {shared && <SymbolView name="person.2.fill" size={12} tintColor={c.inkMuted} />}
-                {node.children.length > 0 && (
-                  <Text tone="muted" size={12}>
-                    {subDone}/{node.children.length} subtasks
-                  </Text>
-                )}
+                ))}
               </View>
             )}
           </View>
-          {progress > 0 && progress < 100 && (
-            <Text size={12} weight="bold" style={{ color: fill, fontVariant: ["tabular-nums"] }}>
-              {progress}%
-            </Text>
-          )}
-          {assignees.length > 0 && (
-            <View style={{ flexDirection: "row" }}>
-              {assignees.map((p, i) => (
-                <View
-                  key={p.id}
-                  style={{
-                    width: 22,
-                    height: 22,
-                    borderRadius: 11,
-                    backgroundColor: p.avatar_color,
-                    alignItems: "center",
-                    justifyContent: "center",
-                    marginLeft: i ? -6 : 0,
-                    borderWidth: 1.5,
-                    borderColor: c.surface,
-                  }}
-                >
-                  <Text size={10} weight="bold" style={{ color: "#fff" }}>
-                    {p.display_name.slice(0, 1).toUpperCase()}
-                  </Text>
-                </View>
-              ))}
-            </View>
-          )}
-        </View>
-      </Pressable>
+        </Pressable>
+        {!done && (
+          <ProgressStrip
+            item={item}
+            value={progress}
+            color={fill}
+            onChange={(v) => {
+              setDragged(v);
+              actions.progress(item, v);
+            }}
+          />
+        )}
+      </View>
       {node.children.map((ch) => (
         <View key={ch.item.id}>
           <Divider inset={14 + (depth + 1) * 26} />
