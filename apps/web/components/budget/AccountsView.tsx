@@ -6,10 +6,22 @@ import {
   formatMoney,
   groupAccountsByConnection,
   isLiability,
+  type AccountShare,
   type BankAccount,
   type BankConnection,
+  type ShareLevel,
 } from "@ourly/core";
-import { refreshBalances, removeConnection, updateBankAccount, useBudgetMutation, type BankData } from "@ourly/data";
+import {
+  refreshBalances,
+  removeConnection,
+  setAccountShare,
+  updateBankAccount,
+  useBudgetMutation,
+  type BankData,
+  type FamilyWithMembers,
+} from "@ourly/data";
+import { Avatar } from "@/components/Avatar";
+import type { BudgetCtx } from "./shared";
 import { useState } from "react";
 import { LinkBankButton } from "./LinkBankButton";
 
@@ -23,8 +35,9 @@ function ago(iso: string | null): string {
   return `${Math.round(h / 24)} d ago`;
 }
 
-export function AccountsView({ data }: { data: BankData }) {
-  const groups = groupAccountsByConnection(data.connections, data.accounts);
+export function AccountsView({ data, ctx, families }: { data: BankData; ctx: BudgetCtx; families: FamilyWithMembers[] }) {
+  if (ctx.scope.kind === "family") return <FamilyAccounts ctx={ctx} families={families} />;
+  const groups = groupAccountsByConnection(data.connections, data.accounts.filter((a) => a.user_id === ctx.me));
   const refreshAll = useBudgetMutation((sb) => refreshBalances(sb));
   return (
     <div className="space-y-4">
@@ -37,12 +50,22 @@ export function AccountsView({ data }: { data: BankData }) {
         )}
         {refreshAll.error && <span className="text-xs text-red-700">{refreshAll.error.message}</span>}
       </div>
-      {groups.map((g) => <ConnectionCard key={g.connection.id} connection={g.connection} accounts={g.accounts} />)}
+      {families.length > 0 && groups.length > 0 && (
+        <p className="text-sm text-ink-muted">
+          Accounts are private until you share them. <b>Full</b> shares the balance and every transaction; <b>Balance</b> shares only the balance.
+        </p>
+      )}
+      {groups.map((g) => <ConnectionCard key={g.connection.id} connection={g.connection} accounts={g.accounts} shares={data.shares} families={families} />)}
     </div>
   );
 }
 
-function ConnectionCard({ connection, accounts }: { connection: BankConnection; accounts: BankAccount[] }) {
+function ConnectionCard({ connection, accounts, shares, families }: {
+  connection: BankConnection;
+  accounts: BankAccount[];
+  shares: AccountShare[];
+  families: FamilyWithMembers[];
+}) {
   const [confirmRemove, setConfirmRemove] = useState(false);
   const remove = useBudgetMutation((sb) => removeConnection(sb, connection.id));
   const refresh = useBudgetMutation((sb) => refreshBalances(sb, connection.id));
@@ -87,14 +110,14 @@ function ConnectionCard({ connection, accounts }: { connection: BankConnection; 
       )}
       {(remove.error ?? refresh.error) && <p className="mt-1 text-xs text-red-700">{(remove.error ?? refresh.error)!.message}</p>}
       <ul className="mt-2 divide-y divide-line">
-        {accounts.map((a) => <AccountRow key={a.id} account={a} />)}
+        {accounts.map((a) => <AccountRow key={a.id} account={a} shares={shares} families={families} />)}
         {accounts.length === 0 && <li className="py-2 text-sm text-ink-muted">No accounts shared from this bank.</li>}
       </ul>
     </section>
   );
 }
 
-function AccountRow({ account: a }: { account: BankAccount }) {
+function AccountRow({ account: a, shares, families }: { account: BankAccount; shares: AccountShare[]; families: FamilyWithMembers[] }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(a.display_name ?? "");
   const save = useBudgetMutation((sb, changes: { display_name?: string | null; hidden?: boolean }) => updateBankAccount(sb, a.id, changes));
@@ -139,6 +162,70 @@ function AccountRow({ account: a }: { account: BankAccount }) {
       <button className="btn-ghost text-xs text-ink-muted" onClick={() => save.mutate({ hidden: !a.hidden })}>
         {a.hidden ? "Show" : "Hide"}
       </button>
+      {families.length > 0 && (
+        <div className="flex w-full flex-wrap gap-2">
+          {families.map((f) => <ShareSelect key={f.id} account={a} family={f} shares={shares} />)}
+        </div>
+      )}
     </li>
+  );
+}
+
+function ShareSelect({ account, family, shares }: { account: BankAccount; family: FamilyWithMembers; shares: AccountShare[] }) {
+  const level = shares.find((s) => s.account_id === account.id && s.family_id === family.id)?.level ?? "";
+  const set = useBudgetMutation((sb, l: ShareLevel | null) => setAccountShare(sb, account.id, family.id, l));
+  return (
+    <label className="flex items-center gap-1.5 text-xs text-ink-muted">
+      Share with {family.name}
+      <select className="input w-auto py-0.5 text-xs" value={level} disabled={set.isPending}
+        onChange={(e) => set.mutate((e.target.value || null) as ShareLevel | null)}>
+        <option value="">Not shared</option>
+        <option value="full">Full</option>
+        <option value="balance">Balance only</option>
+      </select>
+      {set.error && <span className="text-red-700">{set.error.message}</span>}
+    </label>
+  );
+}
+
+/** Accounts shared with a family, grouped by whose they are. */
+function FamilyAccounts({ ctx, families }: { ctx: BudgetCtx; families: FamilyWithMembers[] }) {
+  if (ctx.scope.kind !== "family") return null;
+  const familyId = ctx.scope.familyId;
+  const family = families.find((f) => f.id === familyId);
+  const shares = ctx.data.shares.filter((s) => s.family_id === familyId);
+  const owners = [...new Set(ctx.balanceAccounts.map((a) => a.user_id))];
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-ink-muted">
+        These are the accounts people have shared with {family?.name ?? "this family"}. Share your own from the Accounts tab under Mine.
+      </p>
+      {owners.length === 0 && <p className="card p-4 text-sm text-ink-muted">Nobody has shared an account with this family yet.</p>}
+      {owners.map((uid) => {
+        const person = ctx.people.get(uid);
+        return (
+          <section key={uid} className="card p-3 sm:p-4">
+            <div className="flex items-center gap-2">
+              {person && <Avatar name={person.display_name} color={person.avatar_color} size={24} />}
+              <h2>{uid === ctx.me ? "Yours" : person?.display_name ?? "Family member"}</h2>
+            </div>
+            <ul className="mt-2 divide-y divide-line">
+              {ctx.balanceAccounts.filter((a) => a.user_id === uid).map((a) => {
+                const level = shares.find((s) => s.account_id === a.id)?.level;
+                return (
+                  <li key={a.id} className="flex items-center gap-3 py-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-medium">{accountLabel(a)}</div>
+                      <div className="text-xs text-ink-muted">{ACCOUNT_GROUP_LABELS[accountGroup(a.type)]} · {level === "full" ? "Full" : "Balance only"}</div>
+                    </div>
+                    <div className="text-sm font-semibold tabular-nums">{a.current_cents == null ? "—" : formatMoney(a.current_cents, a.currency)}</div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
+    </div>
   );
 }

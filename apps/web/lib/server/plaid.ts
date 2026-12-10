@@ -7,7 +7,7 @@
  * PLAID_ENV (sandbox | production), SUPABASE_SERVICE_ROLE_KEY.
  */
 import { createClient } from "@supabase/supabase-js";
-import { connectionStatusFor, plaidAccountToRow, type PlaidAccountLike } from "@ourly/core";
+import { connectionStatusFor, dateKey, plaidAccountToRow, type PlaidAccountLike } from "@ourly/core";
 import type { Database, OurlyClient } from "@ourly/data";
 import { NextResponse } from "next/server";
 
@@ -101,6 +101,11 @@ export async function ownedConnection(userId: string, connectionId: string) {
   return { conn: c.data, accessToken: t.data.access_token };
 }
 
+export async function ownerTimeZone(userId: string): Promise<string> {
+  const { data } = await adminClient().from("profiles").select("time_zone").eq("id", userId).maybeSingle();
+  return data?.time_zone || "America/New_York";
+}
+
 /** Fetch accounts and balances for one connection from Plaid and save them. */
 export async function syncAccounts(conn: { id: string; user_id: string }, accessToken: string): Promise<void> {
   const sb = adminClient();
@@ -108,7 +113,15 @@ export async function syncAccounts(conn: { id: string; user_id: string }, access
     const res = await plaid<{ accounts: PlaidAccountLike[] }>("/accounts/get", { access_token: accessToken });
     const now = new Date();
     const rows = res.accounts.map((a) => plaidAccountToRow(a, { connection_id: conn.id, user_id: conn.user_id }, now));
-    if (rows.length) check(await sb.from("bank_accounts").upsert(rows, { onConflict: "plaid_account_id" }));
+    if (rows.length) {
+      const saved = check(await sb.from("bank_accounts").upsert(rows, { onConflict: "plaid_account_id" }).select("id, current_cents"));
+      // Today's balance for the net worth trend, dated in the owner's time zone.
+      const day = dateKey(now, await ownerTimeZone(conn.user_id));
+      check(await sb.from("balance_snapshots").upsert(
+        saved.map((a) => ({ account_id: a.id, day, current_cents: a.current_cents })),
+        { onConflict: "account_id,day" },
+      ));
+    }
     // Accounts the person un-shared with Ourly at the bank disappear here.
     const keep = rows.map((r) => r.plaid_account_id);
     let del = sb.from("bank_accounts").delete().eq("connection_id", conn.id);
