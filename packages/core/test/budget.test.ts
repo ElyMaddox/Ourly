@@ -396,3 +396,36 @@ describe("goal forecast", () => {
     expect(f.map((x) => x.cents)).toEqual([1_000_00, 610_00, 216_10, 0, 0]);
   });
 });
+
+import { goalSchedule } from "../src";
+
+describe("goal schedule", () => {
+  const g = (over: Partial<SavingsGoal>): SavingsGoal => ({
+    id: "g", user_id: "u", family_id: null, name: "G", kind: "save", account_id: null,
+    target_cents: 1_000_00, start_cents: null, saved_cents: 0, monthly_cents: 300_00, target_date: null, ...over,
+  });
+  it("lists fixed monthly deposits on the pay day until the target", () => {
+    const s = goalSchedule(g({ pay_day: 15 }), undefined, "2026-12-10");
+    expect(s.map((x) => [x.date, x.amount, x.balance])).toEqual([
+      ["2026-12-15", 300_00, 300_00], ["2027-01-15", 300_00, 600_00], ["2027-02-15", 300_00, 900_00], ["2027-03-15", 100_00, 1_000_00],
+    ]);
+    expect(s[3]!.contributed).toBe(1_000_00);
+  });
+  it("starts next month when this month's pay day has passed", () => {
+    expect(goalSchedule(g({ pay_day: 5 }), undefined, "2026-12-10")[0]!.date).toBe("2027-01-05");
+  });
+  it("with an automatic amount, pays by the day and finishes before the date", () => {
+    const s = goalSchedule(g({ monthly_cents: null, target_date: "2027-03-01" }), undefined, "2026-12-10");
+    expect(s.map((x) => x.date)).toEqual(["2027-01-01", "2027-02-01"]);
+    expect(s[0]!.amount).toBe(Math.ceil((1_000_00 / 81) * 22));
+    expect(s[1]!.balance).toBe(1_000_00);
+  });
+  it("adds loan interest between payments", () => {
+    const s = goalSchedule(g({ kind: "payoff", account_id: "l", start_cents: 1_000_00, monthly_cents: 600_00 }),
+      acct({ id: "l", type: "loan", current_cents: 1_000_00, apr: 12 }), "2026-12-01");
+    expect(s).toHaveLength(2);
+    expect(s[0]).toMatchObject({ date: "2026-12-01", interest: 0, amount: 600_00, balance: 400_00 });
+    expect(s[1]!.interest).toBe(Math.round(400_00 * 0.12 / 365.25 * 31));
+    expect(s[1]!.balance).toBe(0);
+  });
+});

@@ -5,6 +5,7 @@ import {
   formatMoney,
   goalForecast,
   goalProgress,
+  goalSchedule,
   requiredSaving,
   isLiability,
   monthLabel,
@@ -175,11 +176,12 @@ function GoalCard({ goal: g, account, today, color, accounts, onEdit }: {
   const connect = useBudgetMutation((sb, accountId: string) => saveGoal(sb, { ...g, account_id: accountId }));
   const connectable = accounts.filter((a) => (g.kind === "payoff" ? isLiability(a.type) : !isLiability(a.type)));
   const [amount, setAmount] = useState("");
+  const [open, setOpen] = useState(false);
   const payoff = g.kind === "payoff";
   const done = p.remaining === 0;
   const bar = done ? "bg-emerald-600" : p.onTrack === false ? "bg-amber-500" : payoff ? "bg-sky-600" : "bg-accent";
   return (
-    <section className="card p-3 sm:p-4">
+    <section className={`card p-3 sm:p-4 ${open ? "sm:col-span-2" : ""}`}>
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <h2 className="flex items-center gap-1.5 truncate text-base">
@@ -192,6 +194,11 @@ function GoalCard({ goal: g, account, today, color, accounts, onEdit }: {
             {payoff && account?.apr ? ` · ${account.apr}% APR` : ""}
           </div>
         </div>
+        {!done && (
+          <button className="btn-ghost text-xs text-ink-muted" onClick={() => setOpen(!open)} aria-expanded={open}>
+            <span className={`inline-block transition-transform ${open ? "rotate-90" : ""}`}>›</span> {open ? "Hide payments" : "Payments"}
+          </button>
+        )}
         <button className="btn-ghost text-xs text-ink-muted" onClick={onEdit}>Edit</button>
       </div>
       <div className="mt-3 flex items-baseline justify-between gap-2 text-sm">
@@ -235,6 +242,7 @@ function GoalCard({ goal: g, account, today, color, accounts, onEdit }: {
           </>
         )}
       </dl>
+      {open && !done && <GoalPayments goal={g} account={account} today={today} color={color} />}
       {done && <p className="mt-2 text-sm font-medium text-emerald-700">{payoff ? "Paid off!" : "Goal reached!"}</p>}
       {!account && !done && (
         <form className="mt-3 flex gap-1" onSubmit={(e) => {
@@ -391,4 +399,92 @@ function GoalForm({ ctx, goal, preset, onDone }: {
       </div>
     </form>
   );
+}
+
+/** The planned payments for a goal, by date, and a chart of how they add up. */
+function GoalPayments({ goal: g, account, today, color }: { goal: SavingsGoal; account: BankAccount | undefined; today: string; color: string }) {
+  const [all, setAll] = useState(false);
+  const setDay = useBudgetMutation((sb, day: number) => saveGoal(sb, { ...g, pay_day: day }));
+  const payoff = g.kind === "payoff";
+  const p = goalProgress(g, account, today);
+  const schedule = useMemo(() => goalSchedule(g, account, today), [g, account, today]);
+  const start = payoff ? p.remaining : p.done;
+  const interest = schedule.reduce((s, x) => s + x.interest, 0);
+  // The "paid in" line only differs from the balance when there's interest.
+  const series = ([
+    {
+      id: "balance", name: payoff ? "Still owed" : "Balance", color, kind: payoff ? "payoff" : "save",
+      points: [{ month: today, cents: start }, ...schedule.map((x) => ({ month: x.date, cents: x.balance }))],
+      target: payoff ? undefined : g.target_cents,
+    },
+    {
+      id: "paid", name: payoff ? "Paid so far" : "Put in", color: "#78716c", kind: "save",
+      points: [{ month: today, cents: payoff ? 0 : start }, ...schedule.map((x) => ({ month: x.date, cents: (payoff ? 0 : start) + x.contributed }))],
+    },
+  ] as ForecastSeries[]).filter((x) => x.id === "balance" || interest > 0 || payoff);
+  const shown = all ? schedule : schedule.slice(0, 12);
+  const last = schedule[schedule.length - 1];
+  const fmt = (k: string) => {
+    const [y, m, d] = k.split("-").map(Number) as [number, number, number];
+    return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  };
+  return (
+    <div className="mt-3 space-y-3 border-t border-line pt-3">
+      <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+        <label className="flex items-center gap-1.5">
+          {payoff ? "Pay on the" : "Deposit on the"}
+          <select className="input w-auto py-0.5 text-xs" value={g.pay_day ?? 1} disabled={setDay.isPending}
+            onChange={(e) => setDay.mutate(Number(e.target.value))}>
+            {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>{ordinal(d)}</option>)}
+          </select>
+          of each month
+        </label>
+        {last && (
+          <span className="ml-auto">
+            {schedule.length} payment{schedule.length === 1 ? "" : "s"} · {formatMoney(last.contributed, "USD", { whole: true })} in total
+            {interest > 0 ? ` · ${formatMoney(interest, "USD", { whole: true })} ${payoff ? "interest" : "earned"}` : ""}
+          </span>
+        )}
+      </div>
+      {setDay.error && <p className="text-xs text-red-700">{setDay.error.message}</p>}
+      {schedule.length === 0 ? (
+        <p className="text-sm text-ink-muted">Set a monthly amount or a date to see the payments.</p>
+      ) : (
+        <>
+          <ForecastChart series={series} owedLabel={false} />
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs text-ink-muted">
+                <th className="py-1 font-medium">Date</th>
+                <th className="py-1 text-right font-medium">{payoff ? "Payment" : "Deposit"}</th>
+                {interest > 0 && <th className="py-1 text-right font-medium">Interest</th>}
+                <th className="py-1 text-right font-medium">{payoff ? "Owed after" : "Balance after"}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line tabular-nums">
+              {shown.map((x) => (
+                <tr key={x.date}>
+                  <td className="py-1">{fmt(x.date)}</td>
+                  <td className="py-1 text-right">{formatMoney(x.amount, "USD")}</td>
+                  {interest > 0 && <td className="py-1 text-right text-ink-muted">{x.interest ? `+${formatMoney(x.interest, "USD")}` : "—"}</td>}
+                  <td className="py-1 text-right">{formatMoney(x.balance, "USD")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {schedule.length > 12 && (
+            <button className="btn-ghost text-xs" onClick={() => setAll(!all)}>
+              {all ? "Show fewer" : `Show all ${schedule.length} payments`}
+            </button>
+          )}
+          {schedule.length === 120 && <p className="text-xs text-ink-muted">Showing the first 10 years.</p>}
+        </>
+      )}
+    </div>
+  );
+}
+
+function ordinal(n: number): string {
+  const s = n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th";
+  return `${n}${s}`;
 }

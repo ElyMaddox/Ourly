@@ -32,13 +32,17 @@ const short = (cents: number) => {
   return Math.abs(d) >= 1000 ? `$${(d / 1000).toFixed(d >= 10000 ? 0 : 1).replace(/\.0$/, "")}k` : `$${Math.round(d)}`;
 };
 
-const monthShort = (key: string, withYear = false) => {
-  const [y, m] = key.split("-").map(Number) as [number, number];
-  return new Date(Date.UTC(y, m - 1, 15)).toLocaleDateString("en-US", { month: "short", ...(withYear ? { year: "numeric" } : {}), timeZone: "UTC" });
+/** "Jan" / "Jan 2027", or "Jan 15, 2027" in the tooltip for a date that isn't the 1st. */
+const monthShort = (key: string, withYear = false, withDay = false) => {
+  const [y, m, d] = key.split("-").map(Number) as [number, number, number];
+  const showDay = withDay && d !== 1;
+  return new Date(Date.UTC(y, m - 1, showDay ? d : 15)).toLocaleDateString("en-US", {
+    month: "short", ...(showDay ? { day: "numeric" } : {}), ...(withYear ? { year: "numeric" } : {}), timeZone: "UTC",
+  });
 };
 
 /** Projected balances (savings) and amounts owed (loans) per month, one line per goal. */
-export function ForecastChart({ series, highlight }: { series: ForecastSeries[]; highlight?: string | null }) {
+export function ForecastChart({ series, highlight, owedLabel = true }: { series: ForecastSeries[]; highlight?: string | null; owedLabel?: boolean }) {
   const svg = useRef<SVGSVGElement>(null);
   const [hover, setHover] = useState<number | null>(null);
   const n = series[0]?.points.length ?? 0;
@@ -101,13 +105,13 @@ export function ForecastChart({ series, highlight }: { series: ForecastSeries[];
       {hover != null && (
         <div className="pointer-events-none absolute top-1 rounded-md border border-line bg-surface px-2 py-1 text-xs shadow-sm"
           style={{ left: `${(x(hover) / W) * 100}%`, transform: hover > n / 2 ? "translateX(calc(-100% - 8px))" : "translateX(8px)" }}>
-          <div className="font-medium">{monthShort(months[hover]!, true)}</div>
+          <div className="font-medium">{monthShort(months[hover]!, true, true)}</div>
           {series.map((s) => (
             <div key={s.id} className="flex items-center gap-1.5 whitespace-nowrap">
               <span className="inline-block h-2 w-2 rounded-full" style={{ background: s.color }} />
               <span className="text-ink-muted">{s.name}</span>
               <span className="ml-auto pl-2 tabular-nums">
-                {formatMoney(s.points[hover]!.cents, "USD", { whole: true })}{s.kind === "payoff" ? " owed" : ""}
+                {formatMoney(s.points[hover]!.cents, "USD", { whole: true })}{s.kind === "payoff" && owedLabel ? " owed" : ""}
               </span>
             </div>
           ))}
