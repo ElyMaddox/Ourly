@@ -369,3 +369,22 @@ describe("goals", () => {
     expect(p.finishMonth).toBe("2031-10-01");
   });
 });
+
+import { goalForecast } from "../src";
+
+describe("goal forecast", () => {
+  const g = (over: Partial<SavingsGoal>): SavingsGoal => ({
+    id: "g", user_id: "u", family_id: null, name: "G", kind: "save", account_id: "a",
+    target_cents: 10_000_00, start_cents: null, saved_cents: 0, monthly_cents: 500_00, target_date: null, ...over,
+  });
+  it("grows savings by the monthly amount plus interest", () => {
+    const f = goalForecast(g({}), acct({ id: "a", current_cents: 1_000_00, apr: 12 }), "2026-12-10", 2);
+    expect(f.map((x) => x.month)).toEqual(["2026-12-01", "2027-01-01", "2027-02-01"]);
+    expect(f.map((x) => x.cents)).toEqual([1_000_00, 1_510_00, 2_025_10]);
+  });
+  it("pays a loan down to zero, interest included", () => {
+    const f = goalForecast(g({ kind: "payoff", start_cents: 1_000_00, monthly_cents: 400_00 }),
+      acct({ id: "a", type: "loan", current_cents: 1_000_00, apr: 12 }), "2026-12-10", 4);
+    expect(f.map((x) => x.cents)).toEqual([1_000_00, 610_00, 216_10, 0, 0]);
+  });
+});

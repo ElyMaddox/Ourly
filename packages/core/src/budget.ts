@@ -765,3 +765,30 @@ export function goalProgress(goal: SavingsGoal, account: BankAccount | undefined
     onTrack: neededMonthly != null && goal.monthly_cents != null ? monthly >= neededMonthly : null,
   };
 }
+
+export interface ForecastPoint {
+  /** First day of the month (YYYY-MM-01). */
+  month: string;
+  /** Save goals: projected balance. Payoff goals: projected amount still owed. */
+  cents: number;
+}
+
+/**
+ * Month-by-month projection at the goal's monthly amount, from this month
+ * (point 0, today's figure) through `months` months ahead. Interest compounds
+ * monthly from the linked account's rate: a loan's APR adds to what's owed, a
+ * savings account's rate adds to the balance. Payoffs stop at zero.
+ */
+export function goalForecast(goal: SavingsGoal, account: BankAccount | undefined, today: string, months: number): ForecastPoint[] {
+  const p = goalProgress(goal, account, today);
+  const r = (account?.apr ?? 0) / 100 / 12;
+  const monthly = goal.monthly_cents ?? 0;
+  let v = goal.kind === "payoff" ? p.remaining : p.done;
+  const start = `${today.slice(0, 8)}01`;
+  const out: ForecastPoint[] = [{ month: start, cents: v }];
+  for (let i = 1; i <= months; i++) {
+    v = goal.kind === "payoff" ? Math.max(0, Math.round(v * (1 + r)) - monthly) : Math.round(v * (1 + r)) + monthly;
+    out.push({ month: shiftMonth(start, i), cents: v });
+  }
+  return out;
+}
