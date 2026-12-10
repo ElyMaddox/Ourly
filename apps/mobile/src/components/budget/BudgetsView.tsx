@@ -1,5 +1,5 @@
 /** Monthly limits for me or the family, with this month's progress (the website's Budgets tab). */
-import { formatMoney, limitProgress, monthElapsed, monthLabel, monthRange, shiftMonth, spendingByPerson, summarizeSpending, type Budget, type BudgetCategory } from "@ourly/core";
+import { formatMoney, limitProgress, overallBudget, monthElapsed, monthLabel, monthRange, shiftMonth, spendingByPerson, summarizeSpending, type Budget, type BudgetCategory } from "@ourly/core";
 import { setBudget, useBudgetMutation, useTransactions } from "@ourly/data";
 import { useMemo, useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
@@ -31,7 +31,7 @@ export function BudgetsView({ ctx }: { ctx: BudgetCtx }) {
       .join(" · ");
   };
   const limits = scopeBudgets(ctx);
-  const overall = limits.find((b) => b.category_id == null);
+  const overall = overallBudget(limits);
   const perCategory = limits
     .filter((b) => b.category_id != null && ctx.categoryById.has(b.category_id))
     .sort((a, b) => categorySort(ctx.categoryById.get(a.category_id!)!, ctx.categoryById.get(b.category_id!)!));

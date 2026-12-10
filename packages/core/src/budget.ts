@@ -411,9 +411,23 @@ export interface Budget {
   id: UUID;
   user_id: UUID | null;
   family_id: UUID | null;
-  /** null = overall limit. */
+  /** null (with merchant null) = overall limit. */
   category_id: UUID | null;
+  /** A retailer limit: the merchantKey it counts. */
+  merchant?: string | null;
+  /** The retailer's name as shown. */
+  merchant_name?: string | null;
   amount_cents: number;
+}
+
+/** The overall monthly limit among these (no category, no retailer). */
+export function overallBudget<B extends Budget>(budgets: B[]): B | undefined {
+  return budgets.find((b) => b.category_id == null && !b.merchant);
+}
+
+/** Spending at one retailer in a range (refunds subtracted), by merchantKey. */
+export function merchantSpent(txs: BankTransaction[], categories: BudgetCategory[], range: DayRange, merchant: string): number {
+  return spendingByMerchant(txs, categories, range).find((m) => m.key === merchant)?.cents ?? 0;
 }
 
 export type LimitState = "ok" | "warn" | "over";

@@ -220,6 +220,8 @@ export type Database = {
           created_by: string;
           family_id: string | null;
           id: string;
+          merchant: string | null;
+          merchant_name: string | null;
           user_id: string | null;
         };
         Insert: {
@@ -229,6 +231,8 @@ export type Database = {
           created_by?: string;
           family_id?: string | null;
           id?: string;
+          merchant?: string | null;
+          merchant_name?: string | null;
           user_id?: string | null;
         };
         Update: {
@@ -238,6 +242,8 @@ export type Database = {
           created_by?: string;
           family_id?: string | null;
           id?: string;
+          merchant?: string | null;
+          merchant_name?: string | null;
           user_id?: string | null;
         };
         Relationships: [];
