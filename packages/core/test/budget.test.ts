@@ -242,3 +242,19 @@ describe("scope", () => {
     expect(s).toEqual([{ day: "2026-12-01", cents: 700 }, { day: "2026-12-02", cents: 1200 }]);
   });
 });
+
+import { spendingByPerson } from "../src";
+
+describe("family members", () => {
+  it("splits spending by whose account it was", () => {
+    const range = monthRange("2026-12-01");
+    const people = spendingByPerson([
+      tx({ user_id: "ely", amount_cents: 1000 }),
+      tx({ user_id: "ely", amount_cents: 500, category_id: "cat-dining" }),
+      tx({ user_id: "katya", amount_cents: 4000 }),
+      tx({ user_id: "katya", amount_cents: -200000, category_id: "cat-income" }),
+    ], CATS, range);
+    expect(people.map((p) => [p.user_id, p.spent, p.income])).toEqual([["katya", 4000, 200000], ["ely", 1500, 0]]);
+    expect(people[1]!.byCategory.map((c) => c.category.key)).toEqual(["groceries", "dining"]);
+  });
+});

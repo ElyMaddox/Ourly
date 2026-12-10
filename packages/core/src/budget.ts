@@ -490,3 +490,20 @@ export function netWorthSeries(
     return { day, cents };
   });
 }
+
+export interface PersonSpending {
+  user_id: UUID;
+  spent: number;
+  income: number;
+  byCategory: CategoryTotal[];
+}
+
+/** Spending split by whose account it came from (family view). Biggest spender first. */
+export function spendingByPerson(txs: BankTransaction[], categories: BudgetCategory[], range: DayRange): PersonSpending[] {
+  const byUser = new Map<UUID, BankTransaction[]>();
+  for (const t of txs) (byUser.get(t.user_id) ?? byUser.set(t.user_id, []).get(t.user_id)!).push(t);
+  return [...byUser].map(([user_id, list]) => {
+    const s = summarizeSpending(list, categories, range);
+    return { user_id, spent: s.spent, income: s.income, byCategory: s.byCategory };
+  }).sort((a, b) => b.spent - a.spent);
+}

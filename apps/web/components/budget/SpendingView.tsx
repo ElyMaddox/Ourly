@@ -5,20 +5,24 @@ import { useMemo, useState } from "react";
 import { CategoryDot, CategoryOptions, fmtDay, PeriodPicker, type BudgetCtx } from "./shared";
 import { TransactionRow } from "./TransactionRow";
 
-export function SpendingView({ ctx, period, setPeriod, initialCategory }: {
+export function SpendingView({ ctx, period, setPeriod, initialCategory, initialPerson }: {
   ctx: BudgetCtx;
   period: PeriodKind;
   setPeriod: (p: PeriodKind) => void;
   initialCategory?: string;
+  initialPerson?: string;
 }) {
   const range = periodRange(period, ctx.today, ctx.weekStart);
   const q = useTransactions(range);
   const [categoryId, setCategoryId] = useState(initialCategory ?? "");
   const [accountId, setAccountId] = useState("");
   const [search, setSearch] = useState("");
+  const [personId, setPersonId] = useState(initialPerson ?? "");
   const other = ctx.categories.find((c) => c.key === "other");
 
-  const inScope = useMemo(() => (q.data ?? []).filter((t) => ctx.spendingIds.has(t.account_id)), [q.data, ctx.spendingIds]);
+  const allInScope = useMemo(() => (q.data ?? []).filter((t) => ctx.spendingIds.has(t.account_id)), [q.data, ctx.spendingIds]);
+  const owners = useMemo(() => [...new Set(allInScope.map((t) => t.user_id))], [allInScope]);
+  const inScope = useMemo(() => personId ? allInScope.filter((t) => t.user_id === personId) : allInScope, [allInScope, personId]);
   const summary = useMemo(() => summarizeSpending(inScope, ctx.categories, range), [inScope, ctx.categories, range.start, range.end]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = useMemo(() => {
     const s = search.trim().toLowerCase();
@@ -65,10 +69,16 @@ export function SpendingView({ ctx, period, setPeriod, initialCategory }: {
           <option value="">All categories</option>
           <CategoryOptions categories={ctx.categories} />
         </select>
+        {family && owners.length > 1 && (
+          <select className="input w-auto" value={personId} onChange={(e) => setPersonId(e.target.value)} aria-label="Person">
+            <option value="">Everyone</option>
+            {owners.map((id) => <option key={id} value={id}>{id === ctx.me ? "You" : ctx.people.get(id)?.display_name ?? "Family member"}</option>)}
+          </select>
+        )}
         {spendAccounts.length > 1 && (
           <select className="input w-auto" value={accountId} onChange={(e) => setAccountId(e.target.value)} aria-label="Account">
             <option value="">All accounts</option>
-            {spendAccounts.map((a) => <option key={a.id} value={a.id}>{accountLabel(a)}</option>)}
+            {spendAccounts.filter((a) => !personId || a.user_id === personId).map((a) => <option key={a.id} value={a.id}>{accountLabel(a)}</option>)}
           </select>
         )}
       </div>
