@@ -269,8 +269,23 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
 
   async function addSubtask() {
     if (!item || !newSubtask.trim()) return;
-    await createItem(sb, { title: newSubtask.trim(), is_task: true, parent_id: item.id, urgency: item.urgency, time_zone: tz }, item.calendar_ids);
-    setNewSubtask("");
+    setError(null);
+    try {
+      await createItem(sb, { title: newSubtask.trim(), is_task: true, parent_id: item.id, urgency: item.urgency, time_zone: tz }, item.calendar_ids);
+      setNewSubtask("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+    await qc.invalidateQueries({ queryKey: ["items"] });
+  }
+
+  async function toggleSubtask(s: Item) {
+    setError(null);
+    try {
+      await setCompleted(sb, s, !s.completed_at);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
     await qc.invalidateQueries({ queryKey: ["items"] });
   }
 
@@ -473,7 +488,7 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
                     {(subtasks.data ?? []).map((s) => (
                       <li key={s.id} className="flex items-center gap-2 text-sm">
                         <input type="checkbox" checked={!!s.completed_at}
-                          onChange={async () => { await setCompleted(sb, s, !s.completed_at); await qc.invalidateQueries({ queryKey: ["items"] }); }} />
+                          aria-label={`Done: ${s.title}`} onChange={() => void toggleSubtask(s)} />
                         <span className={s.completed_at ? "text-ink-muted line-through" : ""}>{s.title}</span>
                       </li>
                     ))}

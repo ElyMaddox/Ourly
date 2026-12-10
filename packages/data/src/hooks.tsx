@@ -122,14 +122,28 @@ export function useTodayTodos(tz: string, show?: (item: ItemWithLinks) => boolea
   return { ...q, today };
 }
 
-/** Refetch item queries whenever anything changes in the database. */
-export function useRealtimeItems() {
+/**
+ * Refetch item queries whenever anything changes in the database. One save
+ * touches several tables (the item, its calendars, its people), so changes
+ * that arrive close together cause a single refetch.
+ */
+export function useRealtimeItems(debounceMs = 300) {
   const sb = useClient();
   const qc = useQueryClient();
-  useEffect(
-    () => api.subscribeToItems(sb, () => void qc.invalidateQueries({ queryKey: keys.items })),
-    [sb, qc],
-  );
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const unsubscribe = api.subscribeToItems(sb, () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        void qc.invalidateQueries({ queryKey: keys.items });
+      }, debounceMs);
+    });
+    return () => {
+      if (timer) clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [sb, qc, debounceMs]);
 }
 
 /** Wrap an api call as a mutation that refreshes the given query keys. */
