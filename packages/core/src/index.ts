@@ -10,5 +10,8 @@ export * from "./todos";
 export * from "./calendar";
 export * from "./gym";
 export * from "./budget";
+export * from "./itemForm";
+export * from "./widget";
+export * from "./agenda";
 export * from "./shopping";
 export * from "./quickAdd";

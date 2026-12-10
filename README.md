@@ -9,7 +9,7 @@ Architecture doc: https://claude.ai/artifact/AZcjTUoWy6vgSfEGxGZr1H
 | Path | Tier | What |
 | --- | --- | --- |
 | `apps/web` | Presentation | Next.js website |
-| `apps/mobile` | Presentation | Expo iPhone app (not started) |
+| `apps/mobile` | Presentation | Expo iPhone app + home-screen widget (see `apps/mobile/README.md`) |
 | `packages/core` | Domain | Types, recurrence, time zones, week-grid layout, colors, urgency, to-do grouping. Pure TypeScript, unit tested |
 | `packages/data` | Data access | Supabase queries and mutations + React Query hooks shared by both apps |
 | `packages/theme` | Design | Colors, spacing, swatches |
@@ -46,7 +46,8 @@ pnpm test                                      # core unit tests
 pnpm typecheck
 ```
 
-On iPhone, open the site in Safari and use Share > Add to Home Screen.
+The iPhone app lives in `apps/mobile`; build steps are in `apps/mobile/README.md`.
+Without building it, you can still open the site in Safari and use Share > Add to Home Screen.
 
 ## Database changes
 

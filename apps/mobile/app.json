@@ -1,0 +1,45 @@
+{
+  "expo": {
+    "name": "Ourly",
+    "slug": "ourly",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "ourly",
+    "userInterfaceStyle": "automatic",
+    "platforms": ["ios"],
+    "ios": {
+      "bundleIdentifier": "com.elymaddox.ourly",
+      "supportsTablet": true,
+      "entitlements": {
+        "com.apple.security.application-groups": ["group.com.elymaddox.ourly"]
+      },
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "@bacons/apple-targets",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#faf3eb",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 160,
+          "dark": { "backgroundColor": "#1c1714" }
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "supabaseUrl": "https://tqadqxlrdvqlpqbwrgnl.supabase.co",
+      "supabasePublishableKey": "sb_publishable__G1r-rgvHfKf9873_cgZfQ_x05u1gC5",
+      "appGroup": "group.com.elymaddox.ourly",
+      "webUrl": "https://ourly-jade.vercel.app"
+    }
+  }
+}

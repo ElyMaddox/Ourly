@@ -196,6 +196,19 @@ export async function fetchTasks(sb: OurlyClient): Promise<ItemWithLinks[]> {
   return attachLinks(sb, items);
 }
 
+/** One item with its calendars and assignees (null if it's gone or not visible). */
+export async function fetchItem(sb: OurlyClient, id: string): Promise<ItemWithLinks | null> {
+  const row = check(await sb.from("items").select("*").eq("id", id).maybeSingle()) as Item | null;
+  if (!row) return null;
+  const [withLinks] = await attachLinks(sb, [row]);
+  return withLinks ?? null;
+}
+
+/** Direct subtasks of an item, oldest first. */
+export async function fetchSubtasks(sb: OurlyClient, parentId: string): Promise<Item[]> {
+  return check(await sb.from("items").select("*").eq("parent_id", parentId).order("created_at")) as Item[];
+}
+
 export type ItemDraft = Omit<Item, "id" | "created_by" | "created_at" | "updated_at">;
 
 async function setLinks(sb: OurlyClient, itemId: string, calendarIds?: string[], assigneeIds?: string[]) {
