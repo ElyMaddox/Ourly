@@ -716,8 +716,32 @@ export interface GoalProgress {
   finishMonth: string | null;
   /** Per month to reach it by target_date; null without a date. */
   neededMonthly: number | null;
-  /** Planned monthly ≥ needed monthly; null if either is missing. */
+  /** Still needed this calendar month to stay on pace (prorated by day); null without a date. */
+  neededThisMonth: number | null;
+  /** The monthly amount in use: the one set, or the needed one when none is set. */
+  monthly: number;
+  /** True when no monthly amount is set and it follows the target date. */
+  auto: boolean;
+  /** Set monthly ≥ needed monthly; null if either is missing. */
   onTrack: boolean | null;
+}
+
+/**
+ * What it takes to reach `remaining` by `targetDate`, spread evenly per day
+ * from today up to (not including) the target date, so a goal set mid-month
+ * only asks for the rest of this month's share.
+ */
+export function requiredSaving(remaining: number, today: string, targetDate: string) {
+  const days = Math.max(1, daysIn({ start: today, end: targetDate }) - 1);
+  const perDay = Math.max(0, remaining) / days;
+  const monthEnd = monthRange(today).end;
+  const leftThisMonth = Number(monthEnd.slice(8)) - Number(today.slice(8)) + 1;
+  return {
+    days,
+    perDay,
+    perMonth: Math.ceil(perDay * 30.44),
+    thisMonth: Math.ceil(perDay * Math.min(days, leftThisMonth)),
+  };
 }
 
 /** Whole months from today's month to the target date's month (at least 1). */
@@ -751,17 +775,49 @@ export function goalProgress(goal: SavingsGoal, account: BankAccount | undefined
     done = Math.max(0, account ? account.current_cents ?? 0 : goal.saved_cents);
   }
   const remaining = Math.max(0, target - done);
-  const monthly = goal.monthly_cents ?? 0;
+  const need = goal.target_date && goal.target_date > today ? requiredSaving(remaining, today, goal.target_date) : null;
+  const neededMonthly = goal.target_date ? need?.perMonth ?? remaining : null;
+  const auto = goal.monthly_cents == null && neededMonthly != null;
+  const monthly = goal.monthly_cents ?? neededMonthly ?? 0;
   const apr = goal.kind === "payoff" ? account?.apr ?? 0 : 0;
   const months = monthsToPayoff(remaining, apr, monthly);
   const finishMonth = remaining === 0 ? `${today.slice(0, 8)}01`
     : Number.isFinite(months) ? shiftMonth(today, months) : null;
-  const neededMonthly = goal.target_date && remaining > 0 ? Math.ceil(remaining / monthsUntil(today, goal.target_date)) : goal.target_date ? 0 : null;
   return {
     done, target, remaining,
     ratio: target > 0 ? Math.min(1, done / target) : 0,
     finishMonth,
     neededMonthly,
+    neededThisMonth: goal.target_date ? need?.thisMonth ?? remaining : null,
+    monthly,
+    auto,
     onTrack: neededMonthly != null && goal.monthly_cents != null ? monthly >= neededMonthly : null,
   };
+}
+
+export interface ForecastPoint {
+  /** First day of the month (YYYY-MM-01). */
+  month: string;
+  /** Save goals: projected balance. Payoff goals: projected amount still owed. */
+  cents: number;
+}
+
+/**
+ * Month-by-month projection at the goal's monthly amount, from this month
+ * (point 0, today's figure) through `months` months ahead. Interest compounds
+ * monthly from the linked account's rate: a loan's APR adds to what's owed, a
+ * savings account's rate adds to the balance. Payoffs stop at zero.
+ */
+export function goalForecast(goal: SavingsGoal, account: BankAccount | undefined, today: string, months: number): ForecastPoint[] {
+  const p = goalProgress(goal, account, today);
+  const r = (account?.apr ?? 0) / 100 / 12;
+  const monthly = p.monthly;
+  let v = goal.kind === "payoff" ? p.remaining : p.done;
+  const start = `${today.slice(0, 8)}01`;
+  const out: ForecastPoint[] = [{ month: start, cents: v }];
+  for (let i = 1; i <= months; i++) {
+    v = goal.kind === "payoff" ? Math.max(0, Math.round(v * (1 + r)) - monthly) : Math.round(v * (1 + r)) + monthly;
+    out.push({ month: shiftMonth(start, i), cents: v });
+  }
+  return out;
 }
