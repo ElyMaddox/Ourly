@@ -623,6 +623,57 @@ export type Database = {
         };
         Relationships: [];
       };
+      push_subscriptions: {
+        Row: {
+          auth: string;
+          created_at: string;
+          endpoint: string;
+          id: string;
+          last_used_at: string | null;
+          p256dh: string;
+          user_agent: string | null;
+          user_id: string;
+        };
+        Insert: {
+          auth: string;
+          created_at?: string;
+          endpoint: string;
+          id?: string;
+          last_used_at?: string | null;
+          p256dh: string;
+          user_agent?: string | null;
+          user_id?: string;
+        };
+        Update: {
+          auth?: string;
+          created_at?: string;
+          endpoint?: string;
+          id?: string;
+          last_used_at?: string | null;
+          p256dh?: string;
+          user_agent?: string | null;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      reminder_deliveries: {
+        Row: {
+          occurrence_at: string;
+          reminder_id: string;
+          sent_at: string;
+        };
+        Insert: {
+          occurrence_at: string;
+          reminder_id: string;
+          sent_at?: string;
+        };
+        Update: {
+          occurrence_at?: string;
+          reminder_id?: string;
+          sent_at?: string;
+        };
+        Relationships: [];
+      };
       reminders: {
         Row: {
           created_at: string;
@@ -917,6 +968,10 @@ export type Database = {
     };
     Views: { [_ in never]: never };
     Functions: {
+      active_reminders: {
+        Args: Record<PropertyKey, never>;
+        Returns: Database["public"]["Tables"]["reminders"]["Row"][];
+      };
       create_family: { Args: { family_name: string }; Returns: string };
       create_family_invite: { Args: { fid: string }; Returns: string };
       join_family: { Args: { invite_code: string }; Returns: string };

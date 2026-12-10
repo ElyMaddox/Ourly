@@ -15,3 +15,4 @@ export * from "./widget";
 export * from "./agenda";
 export * from "./shopping";
 export * from "./quickAdd";
+export * from "./reminders";

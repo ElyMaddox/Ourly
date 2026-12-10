@@ -23,6 +23,7 @@ import {
 } from "@ourly/core";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "./database.types";
+import { copyMyReminders } from "./reminders";
 
 export type OurlyClient = SupabaseClient<Database>;
 
@@ -306,6 +307,8 @@ export async function editSeries(
       await sb.from("items").insert({ ...ins.values, created_by: auth.user.id }).select().single(),
     ) as Item;
     await setLinks(sb, created.id, args.calendarIds ?? args.item.calendar_ids, args.assigneeIds ?? args.item.assignee_ids);
+    // The split-off part keeps the editor's own reminders.
+    await copyMyReminders(sb, args.item.id, created.id);
   }
   if (plan.deleteOriginal) {
     check(await sb.from("items").delete().eq("id", args.item.id));

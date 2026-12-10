@@ -6,6 +6,9 @@
 import {
   URGENCY_LEVELS,
   clampProgress,
+  defaultReminderMinutes,
+  reminderLabel,
+  reminderOptions,
   parseRule,
   type EditMode,
   type Item,
@@ -19,7 +22,9 @@ import {
   createItem,
   deleteOccurrence,
   editSeries,
+  fetchMyItemReminders,
   setCompleted,
+  setMyItemReminders,
   updateItem,
   useClient,
   type ItemDraft,
@@ -29,6 +34,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { dayAfter, fromInputs, toInputDate, toInputTime } from "@/lib/forms";
 import type { AppData } from "@/lib/useAppData";
 import { Avatar } from "./Avatar";
+import { currentSubscription } from "@/lib/push";
 
 export type EditorTarget =
   | { mode: "create"; start?: Date; end?: Date; allDay?: boolean; when?: When; isTask?: boolean; urgency?: UrgencyLevel }
@@ -152,6 +158,30 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
   });
   const [newSubtask, setNewSubtask] = useState("");
 
+  // Reminders are the viewer's own. null = not touched: new items follow the
+  // default (to-dos with a date get one), existing items keep what's saved.
+  const savedReminders = useQuery({
+    queryKey: ["items", "reminders", item?.id],
+    enabled: !!item,
+    queryFn: () => fetchMyItemReminders(sb, item!.id),
+  });
+  const [reminderEdits, setReminderEdits] = useState<number[] | null>(null);
+  const timed = f.when === "block" ? !f.allDay : f.when === "due" ? !!f.dueTime : false;
+  const reminders = f.when === "none"
+    ? []
+    : reminderEdits ?? (item ? savedReminders.data ?? [] : defaultReminderMinutes(f.isTask, true));
+  const [pushOn, setPushOn] = useState(true);
+  useEffect(() => {
+    void currentSubscription().then((s) => setPushOn(!!s)).catch(() => setPushOn(false));
+  }, []);
+
+  /** Save the viewer's reminders on an item when they differ from what's stored. */
+  async function saveReminders(itemId: string, isNew: boolean) {
+    const before = isNew ? [] : savedReminders.data ?? [];
+    const same = before.length === reminders.length && before.every((m) => reminders.includes(m));
+    if (!same) await setMyItemReminders(sb, itemId, reminders);
+  }
+
   function buildValues(): Partial<ItemDraft> & { title: string } {
     const v: Partial<ItemDraft> & { title: string } = {
       title: f.title.trim(),
@@ -225,7 +255,12 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
     }
     const values = buildValues();
     const assignees = f.assigneeIds.filter((id) => assigneeOptions.some((p) => p.id === id));
-    if (!item) return run(() => createItem(sb, values, f.calendarIds, assignees));
+    if (!item) {
+      return run(async () => {
+        const created = await createItem(sb, values, f.calendarIds, assignees);
+        await saveReminders(created.id, true);
+      });
+    }
     if (recurringOccurrence && !mode) {
       setStep("chooseEdit");
       return;
@@ -242,8 +277,10 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
         ...(values.start_at ? { start_at: values.start_at, end_at: values.end_at! } : values.due_at ? { start_at: values.due_at } : {}),
         ...(rruleChanged && (mode === "following" || mode === "all") ? { rrule: values.rrule } : {}),
       };
-      return run(() =>
-        editSeries(sb, {
+      return run(async () => {
+        // Before the edit, so a split-off part of the series copies the new reminders.
+        await saveReminders(item.id, false);
+        await editSeries(sb, {
           item,
           originalStart: occurrence!.originalStart,
           mode,
@@ -251,10 +288,13 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
           changes,
           calendarIds: f.calendarIds,
           assigneeIds: assignees,
-        }),
-      );
+        });
+      });
     }
-    return run(() => updateItem(sb, item.id, values, f.calendarIds, assignees));
+    return run(async () => {
+      await updateItem(sb, item.id, values, f.calendarIds, assignees);
+      await saveReminders(item.id, false);
+    });
   }
 
   /** Save a copy (with whatever is in the form now) and leave the original as it was. */
@@ -262,7 +302,10 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
     if (!f.title.trim()) return setError("Give it a title.");
     if (!f.calendarIds.length) return setError("Pick at least one calendar.");
     const assignees = f.assigneeIds.filter((id) => assigneeOptions.some((p) => p.id === id));
-    return run(() => createItem(sb, { ...buildValues(), parent_id: item?.parent_id ?? null, completed_at: null }, f.calendarIds, assignees));
+    return run(async () => {
+      const copy = await createItem(sb, { ...buildValues(), parent_id: item?.parent_id ?? null, completed_at: null }, f.calendarIds, assignees);
+      await saveReminders(copy.id, true);
+    });
   }
 
   function remove(mode?: "this" | "following" | "all") {
@@ -465,6 +508,39 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
                   )}
                 </div>
               )}
+
+              {/* Reminders */}
+              <div>
+                <label className="label" htmlFor="item-reminder">Remind me</label>
+                {f.when === "none" ? (
+                  <p className="text-xs text-ink-muted">Give it a date to get a reminder.</p>
+                ) : (
+                  <>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {[...reminders].sort((a, b) => a - b).map((m) => (
+                        <span key={m} className="flex items-center gap-1 rounded-full border border-accent bg-accent-soft py-0.5 pr-1 pl-2.5 text-xs">
+                          🔔 {reminderLabel(m, timed)}
+                          <button type="button" aria-label={`Remove reminder ${reminderLabel(m, timed)}`}
+                            className="rounded-full px-1 text-ink-muted hover:text-ink"
+                            onClick={() => setReminderEdits(reminders.filter((x) => x !== m))}>×</button>
+                        </span>
+                      ))}
+                      <select id="item-reminder" className="input w-auto py-0.5 text-xs" value=""
+                        onChange={(e) => { if (e.target.value !== "") setReminderEdits([...reminders, Number(e.target.value)]); }}>
+                        <option value="">{reminders.length ? "Add another…" : "Add a reminder…"}</option>
+                        {reminderOptions(timed).filter((o) => !reminders.includes(o.minutes)).map((o) => (
+                          <option key={o.minutes} value={o.minutes}>{o.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                    {reminders.length > 0 && !pushOn && (
+                      <p className="mt-1 text-xs text-ink-muted">
+                        This device isn&apos;t set to get reminders. Turn them on in <a className="underline" href="/settings">Settings</a>.
+                      </p>
+                    )}
+                  </>
+                )}
+              </div>
 
               {/* Calendars + assignees */}
               <div>
