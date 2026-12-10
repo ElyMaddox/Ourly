@@ -259,7 +259,7 @@ describe("family members", () => {
   });
 });
 
-import { spendingByMerchant } from "../src";
+import { merchantSpent, overallBudget, spendingByMerchant } from "../src";
 
 describe("merchants", () => {
   it("totals spending per retailer, merging spelling and subtracting refunds", () => {
@@ -273,6 +273,15 @@ describe("merchants", () => {
     ], CATS, monthRange("2026-12-01"));
     expect(m.map((x) => [x.name, x.cents, x.count])).toEqual([["Kroger", 9000, 1], ["Target", 6500, 3]]);
     expect(m[1]!.key).toBe("target");
+  });
+  it("finds retailer spending and keeps retailer limits out of the overall limit", () => {
+    const txs = [tx({ merchant_name: "Target", amount_cents: 5000 }), tx({ merchant_name: "Kroger", amount_cents: 900 })];
+    expect(merchantSpent(txs, CATS, monthRange("2026-12-01"), "target")).toBe(5000);
+    expect(merchantSpent(txs, CATS, monthRange("2026-12-01"), "costco")).toBe(0);
+    const base = { user_id: "u", family_id: null, category_id: null, amount_cents: 100 };
+    const limits = [{ ...base, id: "r", merchant: "target", merchant_name: "Target" }, { ...base, id: "o", merchant: null }];
+    expect(overallBudget(limits)?.id).toBe("o");
+    expect(overallBudget([limits[0]!])).toBeUndefined();
   });
 });
 

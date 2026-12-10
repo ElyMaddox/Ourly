@@ -2,6 +2,7 @@
 import {
   addDaysToKey,
   formatMoney,
+  overallBudget,
   limitProgress,
   monthElapsed,
   netWorthSeries,
@@ -82,8 +83,8 @@ export function OverviewView({
   const balances = summarizeBalances(ctx.balanceAccounts);
   const isMonth = period === "this_month" || period === "last_month";
   const limits = isMonth ? scopeBudgets(ctx) : [];
-  const overall = limits.find((b) => b.category_id == null);
-  const limitFor = new Map(limits.filter((b) => b.category_id).map((b) => [b.category_id!, b.amount_cents]));
+  const overall = overallBudget(limits);
+  const limitFor = new Map(limits.filter((b) => b.category_id && !b.merchant).map((b) => [b.category_id!, b.amount_cents]));
   const pace = period === "this_month" ? monthElapsed(range, ctx.today) : undefined;
   const top = s.byCategory.slice(0, 8);
   const maxCat = Math.max(1, ...top.map((x) => Math.max(x.cents, limitFor.get(x.category.id) ?? 0)));

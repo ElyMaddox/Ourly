@@ -93,7 +93,7 @@ export async function fetchSnapshots(sb: OurlyClient, since: string) {
 }
 
 export async function fetchBudgets(sb: OurlyClient): Promise<Budget[]> {
-  return (check(await sb.from("budgets").select("id, user_id, family_id, category_id, amount_cents")) as Budget[])
+  return (check(await sb.from("budgets").select("id, user_id, family_id, category_id, merchant, merchant_name, amount_cents")) as Budget[])
     .map((b) => numify(b, "amount_cents"));
 }
 
@@ -124,16 +124,22 @@ export async function setAccountShare(sb: OurlyClient, accountId: string, family
   else check(await sb.from("account_shares").upsert({ account_id: accountId, family_id: familyId, level }, { onConflict: "account_id,family_id" }));
 }
 
+/** What a limit counts: all spending (null), a category id, or one retailer. */
+export type BudgetTarget = string | null | { merchant: string; name: string };
+
 /** Set a monthly limit (amount null removes it). Owner is me or a family. */
 export async function setBudget(
   sb: OurlyClient,
   owner: { userId: string } | { familyId: string },
-  categoryId: string | null,
+  target: BudgetTarget,
   amountCents: number | null,
 ) {
+  const categoryId = typeof target === "string" ? target : null;
+  const merchant = target && typeof target === "object" ? target : null;
   let q = sb.from("budgets").select("id");
   q = "userId" in owner ? q.eq("user_id", owner.userId) : q.eq("family_id", owner.familyId);
   q = categoryId ? q.eq("category_id", categoryId) : q.is("category_id", null);
+  q = merchant ? q.eq("merchant", merchant.merchant) : q.is("merchant", null);
   const existing = check(await q.maybeSingle()) as { id: string } | null;
   if (amountCents == null) {
     if (existing) check(await sb.from("budgets").delete().eq("id", existing.id));
@@ -144,6 +150,8 @@ export async function setBudget(
       user_id: "userId" in owner ? owner.userId : null,
       family_id: "familyId" in owner ? owner.familyId : null,
       category_id: categoryId,
+      merchant: merchant?.merchant ?? null,
+      merchant_name: merchant?.name ?? null,
       amount_cents: amountCents,
     }));
   }
