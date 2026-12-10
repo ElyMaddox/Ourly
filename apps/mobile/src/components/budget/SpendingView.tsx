@@ -65,6 +65,10 @@ export function SpendingView({
   }, [inScope, categoryId, accountId, merchant, search, ctx.categoryById, other]);
   const merchants = useMemo(() => spendingByMerchant(inScope, ctx.categories, range), [inScope, ctx.categories, range.start, range.end]); // eslint-disable-line react-hooks/exhaustive-deps
   const merchantInfo = merchant ? merchants.find((m) => m.key === merchant) : undefined;
+  // With a category picked, the retailer list shows only that category's spending.
+  const listMerchants = useMemo(() => categoryId
+    ? spendingByMerchant(inScope.filter((t) => categoryOf(t, ctx.categoryById, other)?.id === categoryId), ctx.categories, range)
+    : merchants, [categoryId, inScope, merchants, ctx.categoryById, ctx.categories, other, range.start, range.end]); // eslint-disable-line react-hooks/exhaustive-deps
   const filteredSpent = useMemo(() => summarizeSpending(shown, ctx.categories, range).spent, [shown, ctx.categories, range.start, range.end]); // eslint-disable-line react-hooks/exhaustive-deps
   const filtering = Boolean(categoryId || accountId || merchant || search.trim() || personId);
   const byDay = useMemo(() => {
@@ -122,13 +126,13 @@ export function SpendingView({
       <Card style={{ padding: 12 }}>
         <Pressable onPress={() => setShowMerchants(!showMerchants)} style={{ flexDirection: "row", alignItems: "baseline" }}>
           <Text weight="semibold" size={16} style={{ flex: 1 }}>
-            Top retailers
+            {categoryId && ctx.categoryById.get(categoryId) ? `Top retailers in ${ctx.categoryById.get(categoryId)!.name}` : "Top retailers"}
           </Text>
           <Text tone="muted" size={12}>
-            {showMerchants ? "Hide" : `Show all ${merchants.length}`}
+            {showMerchants ? "Hide" : `Show all ${listMerchants.length}`}
           </Text>
         </Pressable>
-        {(showMerchants ? merchants : merchants.slice(0, 5)).map((m, i) => (
+        {(showMerchants ? listMerchants : listMerchants.slice(0, 5)).map((m, i) => (
           <View key={m.key}>
             {i > 0 && <Divider inset={0} />}
             <Pressable onPress={() => setMerchant(merchant === m.key ? "" : m.key)} style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6 }}>
@@ -145,7 +149,7 @@ export function SpendingView({
             </Pressable>
           </View>
         ))}
-        {merchants.length === 0 && (
+        {listMerchants.length === 0 && (
           <Text tone="muted" size={14} style={{ marginTop: 6 }}>
             No spending in this period.
           </Text>

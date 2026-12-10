@@ -3,8 +3,9 @@ import { formatMoney, type MerchantTotal } from "@ourly/core";
 import { useState } from "react";
 
 /** Top retailers with an expand arrow and a search box. Tapping one selects it. */
-export function RetailersCard({ merchants, selected, onSelect, collapsedCount = 5, action }: {
+export function RetailersCard({ merchants, selected, onSelect, collapsedCount = 5, action, title = "Top retailers" }: {
   merchants: MerchantTotal[];
+  title?: string;
   selected?: string;
   onSelect: (key: string) => void;
   collapsedCount?: number;
@@ -21,7 +22,7 @@ export function RetailersCard({ merchants, selected, onSelect, collapsedCount = 
   return (
     <section className="card p-3">
       <div className="flex items-center gap-2">
-        <h2 className="flex-1">Top retailers</h2>
+        <h2 className="flex-1">{title}</h2>
         {action}
         {canExpand && (
           <button className="btn-ghost text-xs" onClick={() => setOpen(!open)} aria-expanded={open}

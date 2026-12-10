@@ -40,6 +40,10 @@ export function SpendingView({ ctx, period, setPeriod, initialCategory, initialP
   }, [inScope, categoryId, accountId, merchant, search, ctx.categoryById, other]);
   const merchants = useMemo(() => spendingByMerchant(inScope, ctx.categories, range), [inScope, ctx.categories, range.start, range.end]); // eslint-disable-line react-hooks/exhaustive-deps
   const merchantInfo = merchant ? merchants.find((m) => m.key === merchant) : undefined;
+  // With a category picked, the retailer list shows only that category's spending.
+  const categoryMerchants = useMemo(() => categoryId
+    ? spendingByMerchant(inScope.filter((t) => categoryOf(t, ctx.categoryById, other)?.id === categoryId), ctx.categories, range)
+    : merchants, [categoryId, inScope, merchants, ctx.categoryById, ctx.categories, other, range.start, range.end]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Spending among the filtered list, so a search or merchant filter shows its own total. */
   const filteredSpent = useMemo(() => summarizeSpending(shown, ctx.categories, range).spent, [shown, ctx.categories, range.start, range.end]); // eslint-disable-line react-hooks/exhaustive-deps
   const series = useMemo(() => spendingSeries(inScope, ctx.categories, chartRange, { categoryId: categoryId || undefined, merchant: merchant || undefined }),
@@ -102,7 +106,8 @@ export function SpendingView({ ctx, period, setPeriod, initialCategory, initialP
         </div>
       </section>
 
-      <RetailersCard merchants={merchants} selected={merchant} onSelect={(key) => setMerchant(merchant === key ? "" : key)} />
+      <RetailersCard key={categoryId} merchants={categoryMerchants} title={selectedCategory ? `Top retailers in ${selectedCategory.name}` : undefined}
+        selected={merchant} onSelect={(key) => setMerchant(merchant === key ? "" : key)} />
 
       <div className="flex flex-wrap gap-2">
         <input className="input min-w-0 flex-1 sm:max-w-xs" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} />
