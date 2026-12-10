@@ -13,7 +13,7 @@ import {
   type ItemWithLinks,
   type Occurrence,
 } from "@ourly/core";
-import { keys, setCompleted, updateMyProfile, useClient, useOccurrences } from "@ourly/data";
+import { editSeries, keys, setCompleted, updateItem, updateMyProfile, useClient, useOccurrences } from "@ourly/data";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -98,6 +98,16 @@ export default function PlannerPage() {
     await setCompleted(sb, occ.item, !occ.completedAt, occ.recurring ? occ.originalStart : undefined);
     await qc.invalidateQueries({ queryKey: ["items"] });
   };
+  // Dragging a block: a one-off item just moves; a repeating one moves only that occurrence.
+  const move = async (occ: Occurrence, start: Date, end: Date) => {
+    try {
+      const times = { start_at: start.toISOString(), end_at: end.toISOString() };
+      if (occ.recurring) await editSeries(sb, { item: occ.item, originalStart: occ.originalStart, mode: "this", changes: times });
+      else await updateItem(sb, occ.item.id, times);
+    } finally {
+      await qc.invalidateQueries({ queryKey: ["items"] });
+    }
+  };
   const open = (occ: Occurrence) => setEditor({ mode: "edit", item: occ.item, occurrence: occ });
   const create = (start: Date, end: Date, allDay: boolean) => setEditor({ mode: "create", start, end, allDay });
 
@@ -160,7 +170,7 @@ export default function PlannerPage() {
             onOpen={open} onToggleDone={toggleDone} />
         ) : (
           <TimeGrid key={view} days={days} occurrences={visible} app={app} detailed={view === "day"}
-            onCreate={create} onOpen={open} onToggleDone={toggleDone} />
+            onCreate={create} onOpen={open} onToggleDone={toggleDone} onMove={move} />
         )}
         </div>
         {showTodos && (

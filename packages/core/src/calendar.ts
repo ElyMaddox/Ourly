@@ -77,3 +77,16 @@ export function isOnShownCalendars(calendarIds: readonly string[], hidden: Reado
   const ids = calendarIds.length ? calendarIds : fallbackId ? [fallbackId] : [];
   return ids.every((id) => !hidden.has(id));
 }
+
+/** Round minutes to the nearest `step` (15 by default), kept within one day. */
+export function snapMinutes(minutes: number, step = 15): number {
+  return Math.min(24 * 60, Math.max(0, Math.round(minutes / step) * step));
+}
+
+/** The instant `minutes` after midnight on `day`'s calendar date in `tz` (DST-safe). */
+export function atMinutes(day: Date, minutes: number, tz: string): Date {
+  const w = toWall(day, tz);
+  const m = Math.max(0, Math.min(24 * 60, Math.round(minutes)));
+  if (m === 24 * 60) return fromWall(addWallDays({ ...w, hour: 0, minute: 0, second: 0 }, 1), tz);
+  return fromWall({ ...w, hour: Math.floor(m / 60), minute: m % 60, second: 0 }, tz);
+}

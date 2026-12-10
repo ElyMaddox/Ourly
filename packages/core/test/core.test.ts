@@ -21,6 +21,8 @@ import {
   type ItemType,
   type ItemWithLinks,
   isOnShownCalendars,
+  snapMinutes,
+  atMinutes,
 } from "../src";
 
 const TZ = "America/Chicago";
@@ -337,5 +339,21 @@ describe("todosForDay", () => {
       item({ id: "daily", is_task: true, due_at: "2026-12-01T15:00:00Z", start_at: null, rrule: "FREQ=DAILY", time_zone: tz }),
     ], now, tz);
     expect(list.map((n) => n.item.id)).toEqual(["daily"]);
+  });
+});
+
+describe("drag helpers", () => {
+  it("snaps to 15 minutes within the day", () => {
+    expect(snapMinutes(67)).toBe(60);
+    expect(snapMinutes(68)).toBe(75);
+    expect(snapMinutes(-20)).toBe(0);
+    expect(snapMinutes(1500)).toBe(1440);
+  });
+  it("finds wall-clock times in the zone, across DST", () => {
+    const tz = "America/New_York";
+    expect(atMinutes(new Date("2026-12-09T05:00:00Z"), 9 * 60 + 30, tz).toISOString()).toBe("2026-12-09T14:30:00.000Z");
+    // Nov 1 2026 is the fall-back day: 10am is UTC-5.
+    expect(atMinutes(new Date("2026-11-01T04:00:00Z"), 600, tz).toISOString()).toBe("2026-11-01T15:00:00.000Z");
+    expect(atMinutes(new Date("2026-12-09T05:00:00Z"), 1440, tz).toISOString()).toBe("2026-12-10T05:00:00.000Z");
   });
 });
