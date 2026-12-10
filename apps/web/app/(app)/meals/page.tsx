@@ -12,6 +12,7 @@ import {
   type Meal,
   type MealShoppingLine,
   type MealSort,
+  type ScannedRecipe,
 } from "@ourly/core";
 import {
   MealsNotSetUpError,
@@ -24,7 +25,8 @@ import {
   type ShoppingListId,
 } from "@ourly/data";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { scanRecipePhotos } from "@/lib/recipeScan";
 import { useAppData } from "@/lib/useAppData";
 
 // Same choice as the Shopping tab, so meals and the list they feed line up.
@@ -110,6 +112,23 @@ function MealList({ listId, meals, lists }: { listId: ShoppingListId; meals: Mea
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; listId: string } | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
+  const [scanned, setScanned] = useState<ScannedRecipe | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const photoInput = useRef<HTMLInputElement>(null);
+
+  async function scan(files: File[]) {
+    if (!files.length) return;
+    setError(null);
+    setScanning(true);
+    try {
+      setScanned(await scanRecipePhotos(files));
+      setEditing("new");
+    } catch (e) {
+      fail(e);
+    } finally {
+      setScanning(false);
+    }
+  }
 
   const shown = useMemo(() => sortMeals(searchMeals(meals, query), sort), [meals, query, sort]);
   const chosen = meals.filter((m) => selected.has(m.id));
@@ -127,7 +146,7 @@ function MealList({ listId, meals, lists }: { listId: ShoppingListId; meals: Mea
   function save(fields: MealFields) {
     setError(null);
     if (editing === "new") {
-      create.mutate(fields, { onError: fail, onSuccess: (m) => { setEditing(null); setOpen(m.id); } });
+      create.mutate(fields, { onError: fail, onSuccess: (m) => { setEditing(null); setScanned(null); setOpen(m.id); } });
     } else if (editing) {
       const id = editing.id;
       update.mutate({ id, changes: fields }, { onError: fail, onSuccess: () => setEditing(null) });
@@ -146,7 +165,14 @@ function MealList({ listId, meals, lists }: { listId: ShoppingListId; meals: Mea
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <button className="btn-primary" onClick={() => setEditing("new")}>+ New meal</button>
+        <button className="btn-primary" onClick={() => { setScanned(null); setEditing("new"); }}>+ New meal</button>
+        <button className="btn" disabled={scanning} onClick={() => photoInput.current?.click()}
+          title="Take or pick a photo of a recipe card and fill in the meal for you">
+          {scanning ? "Reading recipe…" : "📷 Scan a recipe card"}
+        </button>
+        {/* No capture attribute: phones offer both the camera and the photo library. */}
+        <input ref={photoInput} type="file" accept="image/*" multiple hidden
+          onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; void scan(files); }} />
         {meals.length > 1 && <button className="btn" onClick={surprise} title="Pick a meal at random">🎲 What's for dinner?</button>}
         <Link href="/shopping" className="btn-ghost ml-auto text-ink-muted">🛒 Shopping list</Link>
       </div>
@@ -158,12 +184,18 @@ function MealList({ listId, meals, lists }: { listId: ShoppingListId; meals: Mea
         </p>
       )}
       {error && <p className="rounded-md bg-red-50 p-2 text-sm text-red-700">{error}</p>}
+      {scanning && (
+        <p className="rounded-md bg-accent-soft p-2 text-sm text-accent" role="status">
+          Reading your recipe. Handwriting can take up to half a minute…
+        </p>
+      )}
 
       {meals.length === 0 ? (
         <div className="py-12 text-center text-sm text-ink-muted">
           <p className="mb-1 text-3xl">🍽️</p>
           <p>No meal ideas yet. Add the dinners you make (or want to try).</p>
           <p className="mt-1 text-xs">A recipe is optional. List the ingredients and you can send them to the shopping list in one tap.</p>
+          <p className="mt-1 text-xs">Have recipe cards? Tap “Scan a recipe card” and snap a photo (front and back is fine).</p>
         </div>
       ) : (
         <>
@@ -206,8 +238,9 @@ function MealList({ listId, meals, lists }: { listId: ShoppingListId; meals: Mea
         </div>
       )}
 
-      {editing && <MealEditor meal={editing === "new" ? null : editing} busy={create.isPending || update.isPending}
-        onSave={save} onClose={() => setEditing(null)} />}
+      {editing && <MealEditor meal={editing === "new" ? null : editing} draft={editing === "new" ? scanned : null}
+        busy={create.isPending || update.isPending}
+        onSave={save} onClose={() => { setEditing(null); setScanned(null); }} />}
 
       {importing && chosen.length > 0 && (
         <ImportSheet meals={chosen} lists={lists} defaultList={listId} busy={toShopping.isPending}
@@ -310,13 +343,21 @@ function MealCard({ meal, open, selected, highlight, onOpen, onSelect, onFavorit
   );
 }
 
-function MealEditor({ meal, busy, onSave, onClose }: { meal: Meal | null; busy: boolean; onSave: (f: MealFields) => void; onClose: () => void }) {
-  const [name, setName] = useState(meal?.name ?? "");
-  const [ingredients, setIngredients] = useState(meal?.ingredients.join("\n") ?? "");
-  const [instructions, setInstructions] = useState(meal?.instructions ?? "");
+function MealEditor({ meal, draft, busy, onSave, onClose }: {
+  meal: Meal | null;
+  /** A scanned recipe card to start a new meal from. */
+  draft?: ScannedRecipe | null;
+  busy: boolean;
+  onSave: (f: MealFields) => void;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState(meal?.name ?? draft?.name ?? "");
+  const [ingredients, setIngredients] = useState((meal ?? draft)?.ingredients.join("\n") ?? "");
+  const [instructions, setInstructions] = useState(meal?.instructions ?? draft?.instructions ?? "");
   const [url, setUrl] = useState(meal?.source_url ?? "");
-  const [notes, setNotes] = useState(meal?.notes ?? "");
-  const [showRecipe, setShowRecipe] = useState(!!(meal?.instructions || meal?.source_url));
+  const [notes, setNotes] = useState(meal?.notes ?? draft?.notes ?? "");
+  const [showRecipe, setShowRecipe] = useState(!!(meal?.instructions || meal?.source_url || draft?.instructions));
+  const unsure = !!draft && [name, ingredients, instructions, notes].some((t) => t.includes("[?]"));
   const lines = parseIngredientLines(ingredients);
   const dirty = name !== (meal?.name ?? "") || ingredients !== (meal?.ingredients.join("\n") ?? "") ||
     instructions !== (meal?.instructions ?? "") || url !== (meal?.source_url ?? "") || notes !== (meal?.notes ?? "");
@@ -336,10 +377,16 @@ function MealEditor({ meal, busy, onSave, onClose }: { meal: Meal | null; busy: 
             notes: notes.trim() || null,
           });
         }}>
-        <h2>{meal ? "Edit meal" : "New meal idea"}</h2>
+        <h2>{meal ? "Edit meal" : draft ? "Check the scanned recipe" : "New meal idea"}</h2>
+        {draft && (
+          <p className="rounded-md bg-accent-soft p-2 text-sm text-accent">
+            Read from your photo. Look it over and fix anything before saving.
+            {unsure && " Words marked [?] were hard to read."}
+          </p>
+        )}
         <label className="block"><span className="label">Meal</span>
           <input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={MEAL_LIMITS.name}
-            placeholder="e.g. Taco night" autoFocus required />
+            placeholder="e.g. Taco night" autoFocus={!draft} required />
         </label>
         <label className="block"><span className="label">Ingredients <span className="font-normal text-ink-muted">(one per line, optional)</span></span>
           <textarea className="input min-h-32 font-normal" value={ingredients} onChange={(e) => setIngredients(e.target.value)}
