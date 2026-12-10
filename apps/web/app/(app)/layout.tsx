@@ -25,9 +25,9 @@ function Shell({ children }: { children: React.ReactNode }) {
     <div className="flex h-full flex-col">
       <header className="flex items-center gap-1 border-b border-line bg-surface/70 px-3 py-2 backdrop-blur sm:gap-4 sm:px-4">
         <Link href="/calendar" className="mr-1 font-display text-xl font-bold tracking-tight text-accent max-sm:hidden">Ourly</Link>
-        <nav className="flex gap-0.5 overflow-x-auto">
+        <nav className="flex gap-0.5 overflow-x-auto" aria-label="Main">
           {NAV.map((n) => (
-            <Link key={n.href} href={n.href}
+            <Link key={n.href} href={n.href} aria-current={pathname.startsWith(n.href) ? "page" : undefined}
               className={`whitespace-nowrap rounded-md px-2 py-1.5 text-sm font-medium sm:px-2.5 ${pathname.startsWith(n.href) ? "bg-accent-soft font-semibold text-accent" : "text-ink-muted hover:bg-surface-muted hover:text-ink"}`}>
               {n.label}
             </Link>

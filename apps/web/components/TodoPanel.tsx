@@ -307,7 +307,7 @@ function TodoRow({ node, app, actions, depth, moving }: {
           ) : (
             <span className="w-5 shrink-0" />
           )}
-          <input type="checkbox" className="h-4 w-4 shrink-0" checked={done} onChange={() => actions.toggle(item)} aria-label="Done" />
+          <input type="checkbox" className="h-4 w-4 shrink-0" checked={done} onChange={() => actions.toggle(item)} aria-label={`Done: ${item.title}`} />
           <button className="min-w-0 flex-1 text-left" onClick={() => actions.open(item)}>
             <span className={`block truncate text-sm ${done ? "text-ink-muted line-through" : "font-medium"}`}>{item.title}</span>
             <span className="flex flex-wrap items-center gap-x-2 text-xs text-ink-muted">
@@ -331,8 +331,8 @@ function TodoRow({ node, app, actions, depth, moving }: {
           )}
           {!done && depth === 0 && (
             item.start_at
-              ? <button className="btn-ghost text-xs text-ink-muted opacity-0 group-hover:opacity-100 max-sm:hidden" onClick={() => actions.unschedule(item)}>Unschedule</button>
-              : <button className="btn-ghost text-xs text-accent opacity-0 group-hover:opacity-100 max-sm:hidden" onClick={() => actions.schedule(item)}>Schedule</button>
+              ? <button className="btn-ghost text-xs text-ink-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-sm:hidden" onClick={() => actions.unschedule(item)}>Unschedule</button>
+              : <button className="btn-ghost text-xs text-accent opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-sm:hidden" onClick={() => actions.schedule(item)}>Schedule</button>
           )}
         </div>
 

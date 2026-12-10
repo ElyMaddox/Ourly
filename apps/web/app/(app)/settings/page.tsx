@@ -17,7 +17,7 @@ function Swatches({ value, onPick }: { value: string; onPick: (c: string) => voi
           className={`h-5 w-5 rounded-full ${value.toLowerCase() === c ? "ring-2 ring-ink ring-offset-1" : ""}`}
           style={{ background: c }} />
       ))}
-      <input type="color" value={value} onChange={(e) => onPick(e.target.value)} className="h-6 w-8 cursor-pointer rounded border-0 bg-transparent" />
+      <input type="color" aria-label="Custom color" value={value} onChange={(e) => onPick(e.target.value)} className="h-6 w-8 cursor-pointer rounded border-0 bg-transparent" />
     </div>
   );
 }
@@ -70,6 +70,7 @@ export default function SettingsPage() {
   const [saved, setSaved] = useState(false);
   const [newType, setNewType] = useState({ name: "", color: "#0891b2" });
   const [error, setError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
   useEffect(() => {
     if (me) setForm({ display_name: me.display_name, avatar_color: me.avatar_color, time_zone: me.time_zone, week_start: me.week_start, archive_after_days: me.archive_after_days });
@@ -99,7 +100,7 @@ export default function SettingsPage() {
 
   return (
     <div className="mx-auto h-full max-w-2xl space-y-6 overflow-y-auto p-4">
-      {error && <p className="rounded-md bg-red-50 p-2 text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="rounded-md bg-red-50 p-2 text-sm text-red-700">{error}</p>}
       <ThemePicker me={me} typeColors={builtIn.map((t) => app.colorFor(t.id).color)} />
       <section className="card space-y-3 p-4">
         <h2 className="font-semibold">Profile</h2>
@@ -109,8 +110,8 @@ export default function SettingsPage() {
           setSaved(true); setTimeout(() => setSaved(false), 2000);
         }); }}>
           <div>
-            <label className="label">Name</label>
-            <input className="input" value={form.display_name} onChange={(e) => setForm({ ...form, display_name: e.target.value })} />
+            <label className="label" htmlFor="profile-name">Name</label>
+            <input id="profile-name" className="input" value={form.display_name} onChange={(e) => setForm({ ...form, display_name: e.target.value })} />
           </div>
           <div>
             <label className="label">Your color (shows on items assigned to you)</label>
@@ -118,20 +119,20 @@ export default function SettingsPage() {
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
-              <label className="label">Time zone</label>
-              <select className="input" value={form.time_zone} onChange={(e) => setForm({ ...form, time_zone: e.target.value })}>
+              <label className="label" htmlFor="profile-tz">Time zone</label>
+              <select id="profile-tz" className="input" value={form.time_zone} onChange={(e) => setForm({ ...form, time_zone: e.target.value })}>
                 {zones.map((z) => <option key={z}>{z}</option>)}
               </select>
             </div>
             <div>
-              <label className="label">Week starts on</label>
-              <select className="input" value={form.week_start} onChange={(e) => setForm({ ...form, week_start: Number(e.target.value) })}>
+              <label className="label" htmlFor="profile-week">Week starts on</label>
+              <select id="profile-week" className="input" value={form.week_start} onChange={(e) => setForm({ ...form, week_start: Number(e.target.value) })}>
                 {DAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}
               </select>
             </div>
             <div>
-              <label className="label">Archive done to-dos after</label>
-              <select className="input" value={form.archive_after_days} onChange={(e) => setForm({ ...form, archive_after_days: Number(e.target.value) })}>
+              <label className="label" htmlFor="profile-archive">Archive done to-dos after</label>
+              <select id="profile-archive" className="input" value={form.archive_after_days} onChange={(e) => setForm({ ...form, archive_after_days: Number(e.target.value) })}>
                 {[0, 1, 2, 3, 5, 7, 14, 30].map((n) => <option key={n} value={n}>{n === 0 ? "Right away" : `${n} day${n === 1 ? "" : "s"}`}</option>)}
               </select>
             </div>
@@ -155,7 +156,15 @@ export default function SettingsPage() {
                 <span className="w-28 text-sm font-medium">{t.name}</span>
                 <Swatches value={color} onPick={(c) => void guard(async () => { await setTypeColor(sb, me.id, t.id, c); await refreshColors(); })} />
                 {t.owner_id === me.id && (
-                  <button className="btn-ghost ml-auto text-xs text-red-600" onClick={() => void guard(async () => { await deleteCustomType(sb, t.id); await refreshTypes(); })}>Delete</button>
+                  <button className="btn-ghost ml-auto text-xs text-red-600"
+                    onClick={() => {
+                      if (confirmDelete !== t.id) return setConfirmDelete(t.id);
+                      setConfirmDelete(null);
+                      void guard(async () => { await deleteCustomType(sb, t.id); await refreshTypes(); });
+                    }}
+                    onBlur={() => setConfirmDelete((c) => (c === t.id ? null : c))}>
+                    {confirmDelete === t.id ? "Really delete?" : "Delete"}
+                  </button>
                 )}
               </li>
             );
@@ -163,7 +172,7 @@ export default function SettingsPage() {
         </ul>
         <form className="flex flex-wrap items-center gap-2 border-t border-line pt-3"
           onSubmit={(e) => { e.preventDefault(); if (newType.name.trim()) void guard(async () => { await createCustomType(sb, me.id, newType.name.trim(), newType.color); setNewType({ ...newType, name: "" }); await refreshTypes(); }); }}>
-          <input className="input w-48" placeholder="New custom type" value={newType.name} onChange={(e) => setNewType({ ...newType, name: e.target.value })} />
+          <input className="input w-48" aria-label="New custom type" placeholder="New custom type" value={newType.name} onChange={(e) => setNewType({ ...newType, name: e.target.value })} />
           <Swatches value={newType.color} onPick={(c) => setNewType({ ...newType, color: c })} />
           <button className="btn">Add type</button>
         </form>
