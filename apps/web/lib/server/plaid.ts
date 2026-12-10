@@ -26,13 +26,14 @@ export class PlaidError extends Error {
 }
 
 function env(name: string): string {
-  const v = process.env[name];
+  // Trim: a value pasted into Vercel with a stray space or newline makes Plaid reject the keys.
+  const v = process.env[name]?.trim();
   if (!v) throw new HttpError(500, `The server is missing ${name}. Add it in Vercel's environment variables.`);
   return v;
 }
 
 function plaidBase(): string {
-  const e = process.env.PLAID_ENV ?? "sandbox";
+  const e = (process.env.PLAID_ENV ?? "sandbox").trim().toLowerCase();
   if (e !== "sandbox" && e !== "production") throw new HttpError(500, "PLAID_ENV must be sandbox or production");
   return `https://${e}.plaid.com`;
 }
@@ -47,10 +48,11 @@ export async function plaid<T>(path: string, body: Record<string, unknown>): Pro
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
+    console.error("Plaid", path, res.status, JSON.stringify(json));
     const j = json as { error_code?: string; error_type?: string; error_message?: string; display_message?: string };
     const code = j.error_code ?? "UNKNOWN";
     const message = code === "INVALID_API_KEYS"
-      ? `Plaid rejected the keys. Check that PLAID_SECRET in Vercel is the ${plaidBase().includes("production") ? "Production" : "Sandbox"} secret for PLAID_ENV, then redeploy.`
+      ? `Plaid rejected the keys (${plaidBase().includes("production") ? "production" : "sandbox"}, client ID ending ${env("PLAID_CLIENT_ID").slice(-4)}): ${j.error_message ?? "invalid client_id or secret"}`
       : j.display_message ?? j.error_message ?? `Plaid request failed (${res.status})`;
     throw new PlaidError(code, j.error_type ?? "API_ERROR", message);
   }
