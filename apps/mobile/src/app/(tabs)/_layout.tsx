@@ -11,20 +11,20 @@ export default function TabsLayout() {
   return (
     <NativeTabs tintColor={c.accent} iconColor={c.inkMuted} labelStyle={{ color: c.inkMuted }}>
       <NativeTabs.Trigger name="index">
-        <NativeTabs.Trigger.Label>Today</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf={{ default: "sun.max", selected: "sun.max.fill" }} />
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="calendar">
-        <NativeTabs.Trigger.Label>Calendar</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf="calendar" />
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="todos">
-        <NativeTabs.Trigger.Label>To-dos</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf={{ default: "checklist", selected: "checklist.checked" }} />
+        <NativeTabs.Trigger.Label>Planner</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf={{ default: "calendar", selected: "calendar" }} />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="shopping">
         <NativeTabs.Trigger.Label>Shopping</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf={{ default: "cart", selected: "cart.fill" }} />
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="gym">
+        <NativeTabs.Trigger.Label>Gym</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="dumbbell" />
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="budget">
+        <NativeTabs.Trigger.Label>Budget</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf={{ default: "dollarsign.circle", selected: "dollarsign.circle.fill" }} />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="settings">
         <NativeTabs.Trigger.Label>Settings</NativeTabs.Trigger.Label>

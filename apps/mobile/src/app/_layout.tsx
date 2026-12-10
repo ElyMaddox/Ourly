@@ -55,6 +55,9 @@ function Navigator() {
         <Stack.Protected guard={signedIn}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="item" options={{ presentation: "modal" }} />
+          <Stack.Screen name="family" options={{ headerShown: true, title: "Family", headerBackTitle: "Settings" }} />
+          <Stack.Screen name="join/[code]" options={{ headerShown: true, title: "Join a family" }} />
+          <Stack.Screen name="gym/workout" options={{ headerShown: true, title: "Workout", headerBackTitle: "Gym" }} />
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="login" />

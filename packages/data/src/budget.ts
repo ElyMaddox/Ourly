@@ -150,6 +150,12 @@ export async function createCategory(sb: OurlyClient, draft: { name: string; col
   return check(await sb.from("budget_categories").insert({ ...draft, kind: "expense" }).select().single()) as BudgetCategory;
 }
 
+let plaidBase = "";
+/** The iPhone app calls this once with the website's URL; the web leaves it empty (same origin). */
+export function setPlaidBaseUrl(url: string) {
+  plaidBase = url.replace(/\/$/, "");
+}
+
 /**
  * POST to one of the app's /api/plaid routes as the signed-in person.
  * `baseUrl` is empty on the web (same origin); the iPhone app passes the site URL.
@@ -158,7 +164,7 @@ export async function plaidRequest<T>(sb: OurlyClient, route: string, body: unkn
   const { data } = await sb.auth.getSession();
   const token = data.session?.access_token;
   if (!token) throw new Error("Not signed in");
-  const res = await fetch(`${baseUrl}/api/plaid/${route}`, {
+  const res = await fetch(`${baseUrl || plaidBase}/api/plaid/${route}`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
     body: JSON.stringify(body),

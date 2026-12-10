@@ -124,7 +124,7 @@ export default function ItemEditor() {
     }
   }
 
-  function save(mode?: EditMode) {
+  function save(mode?: EditMode, n?: number) {
     const problem = validateForm(f);
     if (problem) {
       setError(problem);
@@ -134,13 +134,30 @@ export default function ItemEditor() {
     const assignees = f.assigneeIds.filter((id) => assigneeOptions.some((p) => p.id === id));
     if (!item) return run(() => createItem(sb, values, f.calendarIds, assignees));
     if (recurringOccurrence && !mode) {
-      const opts = ["Only this one", "This and following", "Every repeat", "Cancel"];
-      const modes: EditMode[] = ["this", "following", "all"];
+      const opts = ["Only this one", "The next few…", "This and all following", "All events in the series", "Cancel"];
+      const modes: EditMode[] = ["this", "next", "following", "all"];
       ActionSheetIOS.showActionSheetWithOptions(
-        { title: "Change which repeats?", options: opts, cancelButtonIndex: 3 },
+        {
+          title: "Change which events?",
+          message: '"Only this one" changes the title, notes and time. Type, calendars and people change with the other options.',
+          options: opts,
+          cancelButtonIndex: 4,
+        },
         (i) => {
           const m = modes[i];
-          if (m) save(m);
+          if (m === "next") {
+            Alert.prompt(
+              "How many events?",
+              "This one and the ones after it, up to this many.",
+              (text) => {
+                const count = Math.max(1, Math.min(999, Math.round(Number(text)) || 0));
+                if (count) save("next", count);
+              },
+              "plain-text",
+              "3",
+              "number-pad",
+            );
+          } else if (m) save(m);
         },
       );
       return;
@@ -162,6 +179,7 @@ export default function ItemEditor() {
           item,
           originalStart: occurrence!.originalStart,
           mode,
+          n: n ?? 3,
           changes,
           calendarIds: f.calendarIds,
           assigneeIds: assignees,
@@ -190,6 +208,17 @@ export default function ItemEditor() {
       { text: "Cancel", style: "cancel" },
       { text: "Delete", style: "destructive", onPress: () => void run(() => deleteOccurrence(sb, item, start, "all")) },
     ]);
+  }
+
+  /** Save a copy with whatever is in the form now; the original stays as it was. */
+  function duplicate() {
+    const problem = validateForm(f);
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    const assignees = f.assigneeIds.filter((id) => assigneeOptions.some((p) => p.id === id));
+    return run(() => createItem(sb, { ...formToValues(f, tz), parent_id: item?.parent_id ?? null, completed_at: null }, f.calendarIds, assignees));
   }
 
   async function addSubtask() {
@@ -525,7 +554,13 @@ export default function ItemEditor() {
         )}
 
         <Button title={item ? "Save changes" : f.isTask ? "Add to-do" : "Add event"} onPress={() => save()} busy={busy} />
+        {item && <Button kind="secondary" title="Duplicate" icon="plus.square.on.square" onPress={() => void duplicate()} disabled={busy} />}
         {canDelete && <Button kind="danger" title="Delete" icon="trash" onPress={remove} />}
+        {item && (
+          <Text tone="muted" size={12} style={{ textAlign: "center" }}>
+            Created by {app.people.get(item.created_by)?.display_name ?? "someone"}
+          </Text>
+        )}
       </ScrollView>
     </KeyboardAvoidingView>
   );
