@@ -4,7 +4,7 @@
  * them over when a pending transaction posts.
  */
 import { categoryKeyForPlaid, merchantKey, toCents } from "@ourly/core";
-import { adminClient, plaid, PlaidError, syncAccounts } from "./plaid";
+import { adminClient, plaid, PlaidError, plaidToken, syncAccounts } from "./plaid";
 
 interface PlaidTransaction {
   transaction_id: string;
@@ -148,10 +148,17 @@ export async function syncEverything(): Promise<{ ok: number; failed: number }> 
   const conns = check(await sb.from("bank_connections").select("id, user_id"));
   let ok = 0, failed = 0;
   for (const c of conns) {
-    const t = await sb.from("plaid_tokens").select("access_token").eq("connection_id", c.id).maybeSingle();
-    if (!t.data) continue;
+    let token: string | null;
     try {
-      await syncConnection(c, t.data.access_token);
+      token = await plaidToken(c.id);
+    } catch (e) {
+      console.error("token read failed", c.id, e instanceof Error ? e.message : e);
+      failed++;
+      continue;
+    }
+    if (!token) continue;
+    try {
+      await syncConnection(c, token);
       ok++;
     } catch (e) {
       console.error("sync failed", c.id, e instanceof Error ? e.message : e);

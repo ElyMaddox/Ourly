@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { decodeProtectedHeader, importJWK, jwtVerify, type JWK } from "jose";
 import { NextResponse } from "next/server";
 import { connectionStatusFor } from "@ourly/core";
-import { adminClient, plaid } from "@/lib/server/plaid";
+import { adminClient, plaid, plaidToken } from "@/lib/server/plaid";
 import { syncTransactions } from "@/lib/server/sync";
 
 export const dynamic = "force-dynamic";
@@ -48,8 +48,8 @@ export async function POST(req: Request) {
 
   try {
     if (event.webhook_type === "TRANSACTIONS" && event.webhook_code === "SYNC_UPDATES_AVAILABLE") {
-      const { data: tok } = await sb.from("plaid_tokens").select("access_token").eq("connection_id", conn.id).single();
-      if (tok) await syncTransactions(conn, tok.access_token);
+      const token = await plaidToken(conn.id);
+      if (token) await syncTransactions(conn, token);
     } else if (event.webhook_type === "ITEM") {
       const code =
         event.webhook_code === "ERROR" ? event.error?.error_code ?? "ITEM_ERROR"

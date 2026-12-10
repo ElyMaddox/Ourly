@@ -90,15 +90,31 @@ function check<T>(res: { data: T | null; error: { message: string } | null }): T
   return res.data as T;
 }
 
+/**
+ * A connection's Plaid access token, decrypted from Supabase Vault, or null if
+ * it has none. Tokens never sit in a table in plain text.
+ */
+export async function plaidToken(connectionId: string): Promise<string | null> {
+  const { data, error } = await adminClient().rpc("plaid_token", { conn: connectionId });
+  if (error) throw new Error(error.message);
+  return data ?? null;
+}
+
+/** Save (or replace) a connection's access token in Supabase Vault. */
+export async function savePlaidToken(connectionId: string, token: string): Promise<void> {
+  const { error } = await adminClient().rpc("save_plaid_token", { conn: connectionId, token });
+  if (error) throw new Error(error.message);
+}
+
 /** A connection the caller owns, with its access token. */
 export async function ownedConnection(userId: string, connectionId: string) {
   const sb = adminClient();
   const c = await sb.from("bank_connections").select("*").eq("id", connectionId).eq("user_id", userId).maybeSingle();
   if (c.error) throw new Error(c.error.message);
   if (!c.data) throw new HttpError(404, "That bank connection was not found");
-  const t = await sb.from("plaid_tokens").select("access_token").eq("connection_id", c.data.id).single();
-  if (t.error || !t.data) throw new Error(t.error?.message ?? "Missing access token");
-  return { conn: c.data, accessToken: t.data.access_token };
+  const accessToken = await plaidToken(c.data.id);
+  if (!accessToken) throw new Error("Missing access token");
+  return { conn: c.data, accessToken };
 }
 
 export async function ownerTimeZone(userId: string): Promise<string> {

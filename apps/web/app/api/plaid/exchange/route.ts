@@ -1,4 +1,4 @@
-import { adminClient, HttpError, plaid, PlaidError, readJson, requirePlaidEnabled, requireUser, route, syncAccounts } from "@/lib/server/plaid";
+import { adminClient, HttpError, plaid, PlaidError, readJson, requirePlaidEnabled, requireUser, route, savePlaidToken, syncAccounts } from "@/lib/server/plaid";
 import { syncTransactions } from "@/lib/server/sync";
 
 export const dynamic = "force-dynamic";
@@ -30,10 +30,7 @@ export const POST = route(async (req) => {
     .select()
     .single();
   if (error || !conn) throw new Error(error?.message ?? "Could not save the connection");
-  const tok = await sb
-    .from("plaid_tokens")
-    .upsert({ connection_id: conn.id, access_token: ex.access_token, updated_at: new Date().toISOString() });
-  if (tok.error) throw new Error(tok.error.message);
+  await savePlaidToken(conn.id, ex.access_token);
 
   await syncAccounts(conn, ex.access_token);
   try {

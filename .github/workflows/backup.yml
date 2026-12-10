@@ -8,7 +8,7 @@ name: Weekly database backup
 #                      can be downloaded by anyone. Keep a copy somewhere safe;
 #                      without it the backup can't be restored.
 # Restore: gpg --decrypt ourly-DATE.dump.gpg > ourly.dump && pg_restore ...
-# Plaid access tokens are left out of the dump on purpose; relink banks after a restore.
+# Plaid access tokens live in Supabase Vault, which is not in the dump; relink banks after a restore.
 on:
   schedule:
     - cron: "0 9 * * 0"

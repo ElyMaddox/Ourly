@@ -31,8 +31,9 @@ Subtasks use `parent_id`. Repeating items store an iCalendar `rrule` and are exp
 ### Privacy
 
 Row-level security does the enforcement. Items on only your personal calendar are visible to you
-alone; items on a family calendar are visible to and editable by that family; only the creator can
-delete. See `supabase/migrations/20261209000001_init.sql`.
+alone; items on a family calendar are visible to, editable by and deletable by that family. An item's
+creator can't be changed after it is made. Plaid access tokens are kept encrypted in Supabase Vault
+and read only by the server. See `supabase/migrations/20261209000001_init.sql`.
 
 ## Run it
 
@@ -51,7 +52,9 @@ Without building it, you can still open the site in Safari and use Share > Add t
 
 ## Database changes
 
-Migrations live in `supabase/migrations`. Apply them with the Supabase CLI
+Migrations live in `supabase/migrations`. Each file needs its own version number (the digits before
+the underscore). Apply changes only with `supabase db push`, not by running SQL on the live database,
+so the history stays in step with these files. Apply them with the Supabase CLI
 (`supabase link --project-ref tqadqxlrdvqlpqbwrgnl && supabase db push`) and regenerate
 `packages/data/src/database.types.ts` (`supabase gen types typescript --linked`).
 
