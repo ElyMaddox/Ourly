@@ -89,7 +89,7 @@ function LoginForm() {
         {mode === "forgot" && (
           <p className="text-sm text-ink-muted">Enter your email and we&apos;ll send a link to set a new password.</p>
         )}
-        {message && <p className="rounded-md bg-surface-muted p-2 text-sm">{message}</p>}
+        {message && <p role="alert" className="rounded-md bg-surface-muted p-2 text-sm">{message}</p>}
         <button className="btn-primary w-full" disabled={busy}>
           {mode === "signin" ? "Sign in" : mode === "signup" ? "Create account" : "Send reset link"}
         </button>

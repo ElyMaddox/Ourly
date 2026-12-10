@@ -351,7 +351,7 @@ function Block({ occ, app, style, detailed, ghost, times, onOpen, onToggleDone, 
   const done = !!occ.completedAt;
   const short = (style.height as number) < 36;
   return (
-    <div role="button" tabIndex={0} onClick={() => onOpen(occ)} onKeyDown={(e) => e.key === "Enter" && onOpen(occ)}
+    <div role="button" tabIndex={0} onClick={() => onOpen(occ)} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onOpen(occ); } }}
       onPointerDown={onPointerDown && ((e) => {
         if ((e.target as HTMLElement).closest("input")) return;
         onPointerDown(e, "move");
@@ -363,7 +363,7 @@ function Block({ occ, app, style, detailed, ghost, times, onOpen, onToggleDone, 
       <div className="flex items-start gap-1">
         {occ.item.is_task && (
           <input type="checkbox" checked={done} onClick={(e) => e.stopPropagation()} onChange={() => onToggleDone(occ)}
-            className="mt-0.5 h-3 w-3 shrink-0 accent-current" aria-label="Done" />
+            className="mt-0.5 h-3 w-3 shrink-0 accent-current" aria-label={`Done: ${occ.title}`} />
         )}
         <span className={`min-w-0 flex-1 truncate font-semibold ${done ? "line-through" : ""}`}>
           {unknown && <span title="Unknown event type" className="mr-0.5">⚠</span>}
@@ -404,12 +404,12 @@ export function Chip({ occ, app, onOpen, onToggleDone, compact }: {
   const due = occ.kind === "due";
   return (
     <div role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); onOpen(occ); }}
-      onKeyDown={(e) => e.key === "Enter" && onOpen(occ)}
+      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); e.stopPropagation(); onOpen(occ); } }}
       className={`flex cursor-pointer items-center gap-1 truncate rounded px-1 py-px text-[11px] leading-4 ${done ? "opacity-60" : ""}`}
       style={due ? { border: `1px dashed ${color}`, background: "var(--color-surface)" } : { background: `color-mix(in srgb, ${color} 27%, var(--color-surface))` }}>
       {occ.item.is_task && onToggleDone ? (
         <input type="checkbox" checked={done} onClick={(e) => e.stopPropagation()} onChange={() => onToggleDone(occ)}
-          className="h-3 w-3 shrink-0" aria-label="Done" />
+          className="h-3 w-3 shrink-0" aria-label={`Done: ${occ.title}`} />
       ) : (
         <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: color }} />
       )}

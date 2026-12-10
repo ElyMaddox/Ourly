@@ -118,6 +118,28 @@ export default function PlannerPage() {
       await qc.invalidateQueries({ queryKey: ["items"] });
     }
   };
+  // Keyboard: T today, ←/→ (or J/K) previous/next, D/W/M view, N new item.
+  useEffect(() => {
+    if (editor) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.getAttribute("role") === "slider")) return;
+      const key = e.key.toLowerCase();
+      if (key === "t") setAnchor(new Date());
+      else if (key === "arrowleft" || key === "j") setAnchor((a) => stepAnchor(view, a, -1, tz));
+      else if (key === "arrowright" || key === "k") setAnchor((a) => stepAnchor(view, a, 1, tz));
+      else if (key === "d") setView("day");
+      else if (key === "w") setView("week");
+      else if (key === "m") setView("month");
+      else if (key === "n") setEditor({ mode: "create" });
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [editor, view, tz]);
+
   const open = (occ: Occurrence) => setEditor({ mode: "edit", item: occ.item, occurrence: occ });
   const create = (start: Date, end: Date, allDay: boolean) => setEditor({ mode: "create", start, end, allDay });
 
@@ -127,23 +149,23 @@ export default function PlannerPage() {
   return (
     <div className="flex h-full flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
-        <button className="btn" onClick={() => setAnchor(new Date())}>Today</button>
+        <button className="btn" title="Today (T)" onClick={() => setAnchor(new Date())}>Today</button>
         <div className="flex">
-          <button className="btn-ghost" aria-label="Previous" onClick={() => setAnchor(stepAnchor(view, anchor, -1, tz))}>‹</button>
-          <button className="btn-ghost" aria-label="Next" onClick={() => setAnchor(stepAnchor(view, anchor, 1, tz))}>›</button>
+          <button className="btn-ghost" aria-label="Previous" title="Previous (←)" onClick={() => setAnchor(stepAnchor(view, anchor, -1, tz))}>‹</button>
+          <button className="btn-ghost" aria-label="Next" title="Next (→)" onClick={() => setAnchor(stepAnchor(view, anchor, 1, tz))}>›</button>
         </div>
-        <h1 className="text-base font-semibold sm:text-lg">{title}</h1>
+        <h1 className="text-base font-semibold sm:text-lg" aria-live="polite">{title}</h1>
         {isLoading && <span className="text-xs text-ink-muted">Loading…</span>}
         <div className="ml-auto flex items-center gap-2">
           <div className="inline-flex rounded-md border border-line-strong p-0.5 text-sm">
             {(["day", "week", "month"] as const).map((v) => (
-              <button key={v} onClick={() => setView(v)}
+              <button key={v} onClick={() => setView(v)} aria-pressed={view === v} title={`${v[0]!.toUpperCase()}${v.slice(1)} view (${v[0]!.toUpperCase()})`}
                 className={`rounded px-2.5 py-1 capitalize ${view === v ? "bg-accent text-on-accent" : "text-ink-muted"}`}>{v}</button>
             ))}
           </div>
           <button className={showTodos ? "btn border-accent bg-accent-soft text-accent" : "btn"} aria-pressed={showTodos}
             onClick={() => setShowTodos((v) => !v)}>To-dos</button>
-          <button className="btn-primary" onClick={() => setEditor({ mode: "create" })}>+ New</button>
+          <button className="btn-primary" title="New item (N)" onClick={() => setEditor({ mode: "create" })}>+ New</button>
         </div>
       </div>
 

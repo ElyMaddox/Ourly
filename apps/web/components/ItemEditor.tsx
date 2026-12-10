@@ -25,7 +25,7 @@ import {
   type ItemDraft,
 } from "@ourly/data";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { dayAfter, fromInputs, toInputDate, toInputTime } from "@/lib/forms";
 import type { AppData } from "@/lib/useAppData";
 import { Avatar } from "./Avatar";
@@ -39,6 +39,7 @@ type Freq = "NONE" | Rule["freq"];
 type Ends = "never" | "on" | "after";
 
 const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
+const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 function initialState(target: EditorTarget, app: AppData) {
   const tz = app.tz;
@@ -114,6 +115,8 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
   const sb = useClient();
   const qc = useQueryClient();
   const [f, setF] = useState(() => initialState(target, app));
+  const initial = useRef(f);
+  const dirty = f !== initial.current;
   const [step, setStep] = useState<"form" | "chooseEdit" | "chooseDelete">("form");
   const [nCount, setNCount] = useState(3);
   const [busy, setBusy] = useState(false);
@@ -289,6 +292,19 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
     await qc.invalidateQueries({ queryKey: ["items"] });
   }
 
+  // Escape steps back from the "which events?" question, else closes.
+  // Clicking outside only closes when nothing has been typed, so a stray tap can't lose work.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || busy) return;
+      e.preventDefault();
+      if (step !== "form") setStep("form");
+      else onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [step, busy, onClose]);
+
   // Same rule as the database: the creator, or anyone in a family whose calendar it's on.
   // Subtasks follow their parent, which the editor already let us open.
   const canDelete = !!item && (
@@ -296,21 +312,22 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/30 sm:items-center sm:p-4" onClick={onClose}>
-      <div className="flex max-h-[95vh] w-full max-w-lg flex-col rounded-t-xl bg-surface shadow-xl sm:rounded-xl" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/30 sm:items-center sm:p-4" onClick={() => { if (!dirty && !busy) onClose(); }}>
+      <div role="dialog" aria-modal="true" aria-label={item ? `Edit ${item.title}` : "New item"}
+        className="flex max-h-[95vh] w-full max-w-lg flex-col rounded-t-xl bg-surface shadow-xl sm:rounded-xl" onClick={(e) => e.stopPropagation()}>
         {step === "form" ? (
           <form className="flex min-h-0 flex-col" onSubmit={(e) => { e.preventDefault(); save(); }}>
             <div className="min-h-0 space-y-4 overflow-y-auto p-4">
               <input autoFocus className="w-full border-b border-line pb-1 text-lg font-semibold outline-none focus:border-accent"
-                placeholder="Title" value={f.title} onChange={(e) => set("title", e.target.value)} />
+                placeholder="Title" aria-label="Title" value={f.title} onChange={(e) => set("title", e.target.value)} />
 
               {/* Type + task */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="label">Type</label>
+                  <label className="label" htmlFor="item-type">Type</label>
                   <div className="flex items-center gap-2">
                     <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: app.colorFor(f.typeId || null).color }} />
-                    <select className="input" value={f.typeId} onChange={(e) => set("typeId", e.target.value)}>
+                    <select id="item-type" className="input" value={f.typeId} onChange={(e) => set("typeId", e.target.value)}>
                       <option value="">No type</option>
                       {app.types.map((t) => {
                         const c = app.colorFor(t.id);
@@ -333,7 +350,7 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
                   <label className="label">Urgency</label>
                   <div className="flex flex-wrap gap-1.5">
                     {URGENCY_LEVELS.map((u) => (
-                      <button type="button" key={u.level} onClick={() => set("urgency", u.level)}
+                      <button type="button" key={u.level} aria-pressed={f.urgency === u.level} onClick={() => set("urgency", u.level)}
                         className="rounded-full border px-2.5 py-0.5 text-xs font-medium"
                         style={f.urgency === u.level ? { background: u.color, borderColor: u.color, color: "#fff" } : { borderColor: u.color, color: u.color }}>
                         {u.label}
@@ -356,7 +373,7 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
                 <label className="label">When</label>
                 <div className="mb-2 inline-flex rounded-md border border-line-strong p-0.5 text-sm">
                   {([["block", "Time block"], ["due", "Due date"], ["none", "No date"]] as const).map(([k, label]) => (
-                    <button type="button" key={k} onClick={() => set("when", k)}
+                    <button type="button" key={k} aria-pressed={f.when === k} onClick={() => set("when", k)}
                       className={`rounded px-2.5 py-1 ${f.when === k ? "bg-accent text-on-accent" : "text-ink-muted"}`}>{label}</button>
                   ))}
                 </div>
@@ -366,18 +383,18 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
                       <input type="checkbox" checked={f.allDay} onChange={(e) => set("allDay", e.target.checked)} /> All day
                     </label>
                     <div className="grid grid-cols-2 gap-2">
-                      <input type="date" className="input" value={f.startDate}
+                      <input type="date" className="input" aria-label="Start date" value={f.startDate}
                         onChange={(e) => { set("startDate", e.target.value); if (f.endDate < e.target.value) set("endDate", e.target.value); }} />
-                      {!f.allDay && <input type="time" className="input" value={f.startTime} onChange={(e) => set("startTime", e.target.value)} />}
-                      <input type="date" className="input" value={f.endDate} onChange={(e) => set("endDate", e.target.value)} />
-                      {!f.allDay && <input type="time" className="input" value={f.endTime} onChange={(e) => set("endTime", e.target.value)} />}
+                      {!f.allDay && <input type="time" className="input" aria-label="Start time" value={f.startTime} onChange={(e) => set("startTime", e.target.value)} />}
+                      <input type="date" className="input" aria-label="End date" value={f.endDate} onChange={(e) => set("endDate", e.target.value)} />
+                      {!f.allDay && <input type="time" className="input" aria-label="End time" value={f.endTime} onChange={(e) => set("endTime", e.target.value)} />}
                     </div>
                   </div>
                 )}
                 {f.when === "due" && (
                   <div className="grid grid-cols-2 gap-2">
-                    <input type="date" className="input" value={f.dueDate} onChange={(e) => set("dueDate", e.target.value)} />
-                    <input type="time" className="input" value={f.dueTime} onChange={(e) => set("dueTime", e.target.value)} placeholder="Any time" />
+                    <input type="date" className="input" aria-label="Due date" value={f.dueDate} onChange={(e) => set("dueDate", e.target.value)} />
+                    <input type="time" className="input" aria-label="Due time (optional)" value={f.dueTime} onChange={(e) => set("dueTime", e.target.value)} placeholder="Any time" />
                   </div>
                 )}
                 {f.when === "none" && <p className="text-xs text-ink-muted">Stays on the to-do list only. Add a date any time to put it on the calendar.</p>}
@@ -388,7 +405,7 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
                 <div>
                   <label className="label">Repeat</label>
                   <div className="flex flex-wrap items-center gap-2 text-sm">
-                    <select className="input w-auto" value={f.freq} onChange={(e) => set("freq", e.target.value as Freq)}>
+                    <select className="input w-auto" aria-label="Repeat" value={f.freq} onChange={(e) => set("freq", e.target.value as Freq)}>
                       <option value="NONE">Doesn&apos;t repeat</option>
                       <option value="DAILY">Daily</option>
                       <option value="WEEKLY">Weekly</option>
@@ -409,7 +426,7 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
                       {WEEKDAYS.map((d, i) => {
                         const on = f.byDay.includes(i);
                         return (
-                          <button type="button" key={i}
+                          <button type="button" key={i} aria-label={WEEKDAY_NAMES[i]} aria-pressed={on}
                             onClick={() => set("byDay", on ? f.byDay.filter((x) => x !== i) : [...f.byDay, i].sort())}
                             className={`h-8 w-8 rounded-full text-xs font-semibold ${on ? "bg-accent text-on-accent" : "bg-surface-muted text-ink-muted"}`}>
                             {d}
@@ -477,8 +494,8 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
               )}
 
               <div>
-                <label className="label">Notes</label>
-                <textarea className="input min-h-16" value={f.notes} onChange={(e) => set("notes", e.target.value)} />
+                <label className="label" htmlFor="item-notes">Notes</label>
+                <textarea id="item-notes" className="input min-h-16" value={f.notes} onChange={(e) => set("notes", e.target.value)} />
               </div>
 
               {item && f.isTask && (
@@ -494,7 +511,7 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
                     ))}
                   </ul>
                   <div className="mt-1 flex gap-2">
-                    <input className="input" placeholder="Add a subtask" value={newSubtask} onChange={(e) => setNewSubtask(e.target.value)}
+                    <input className="input" placeholder="Add a subtask" aria-label="New subtask" value={newSubtask} onChange={(e) => setNewSubtask(e.target.value)}
                       onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void addSubtask(); } }} />
                     <button type="button" className="btn" onClick={() => void addSubtask()}>Add</button>
                   </div>
@@ -506,7 +523,7 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
                   Created by {app.people.get(item.created_by)?.display_name ?? "someone"}
                 </p>
               )}
-              {error && <p className="rounded-md bg-red-50 p-2 text-sm text-red-700">{error}</p>}
+              {error && <p role="alert" className="rounded-md bg-red-50 p-2 text-sm text-red-700">{error}</p>}
             </div>
             <div className="flex items-center gap-2 border-t border-line p-3">
               {canDelete && (
