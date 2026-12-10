@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  defaultReminderMinutes,
   dueReminders,
   expandItems,
   reminderAnchor,
@@ -115,5 +116,19 @@ describe("labels and messages", () => {
     const todo = item({ is_task: true, all_day: true, due_at: "2026-12-15T05:00:00Z" });
     expect(reminderMessage(occ(todo), TZ, new Date("2026-12-15T14:00:00Z")).body).toBe("Due today");
     expect(reminderMessage(occ(todo), TZ, new Date("2026-12-08T14:00:00Z")).body).toBe("Due on Tue, Dec 15");
+  });
+});
+
+describe("defaultReminderMinutes", () => {
+  it("gives dated to-dos and appointments a reminder 1 hour before", () => {
+    expect(defaultReminderMinutes({ isTask: true, typeKey: null, hasDate: true, timed: true })).toEqual([60]);
+    expect(defaultReminderMinutes({ isTask: false, typeKey: "appointment", hasDate: true, timed: true })).toEqual([60]);
+  });
+  it("uses 9 AM on the day for items with no time", () => {
+    expect(defaultReminderMinutes({ isTask: true, typeKey: null, hasDate: true, timed: false })).toEqual([0]);
+  });
+  it("leaves other events and undated to-dos alone", () => {
+    expect(defaultReminderMinutes({ isTask: false, typeKey: "work", hasDate: true, timed: true })).toEqual([]);
+    expect(defaultReminderMinutes({ isTask: true, typeKey: null, hasDate: false, timed: false })).toEqual([]);
   });
 });

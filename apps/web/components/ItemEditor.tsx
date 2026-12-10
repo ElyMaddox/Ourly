@@ -169,7 +169,9 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
   const timed = f.when === "block" ? !f.allDay : f.when === "due" ? !!f.dueTime : false;
   const reminders = f.when === "none"
     ? []
-    : reminderEdits ?? (item ? savedReminders.data ?? [] : defaultReminderMinutes(f.isTask, true));
+    : reminderEdits ?? (item
+      ? savedReminders.data ?? []
+      : defaultReminderMinutes({ isTask: f.isTask, typeKey: app.types.find((t) => t.id === f.typeId)?.key, hasDate: true, timed }));
   const [pushOn, setPushOn] = useState(true);
   useEffect(() => {
     void currentSubscription().then((s) => setPushOn(!!s)).catch(() => setPushOn(false));
@@ -177,8 +179,9 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
 
   /** Save the viewer's reminders on an item when they differ from what's stored. */
   async function saveReminders(itemId: string, isNew: boolean) {
-    const before = isNew ? [] : savedReminders.data ?? [];
-    const same = before.length === reminders.length && before.every((m) => reminders.includes(m));
+    // New items always write, since the database may have added its automatic default.
+    const before = savedReminders.data ?? [];
+    const same = !isNew && before.length === reminders.length && before.every((m) => reminders.includes(m));
     if (!same) await setMyItemReminders(sb, itemId, reminders);
   }
 
