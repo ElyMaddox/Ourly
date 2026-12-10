@@ -908,6 +908,75 @@ export type Database = {
         };
         Relationships: [];
       };
+      travel_ideas: {
+        Row: {
+          best_time: string | null;
+          checklist: Json;
+          cost_high: number | null;
+          cost_low: number | null;
+          cost_per: string;
+          created_at: string;
+          destination: string;
+          end_date: string | null;
+          family_id: string | null;
+          favorite: boolean;
+          id: string;
+          interested: string[];
+          item_id: string | null;
+          link: string | null;
+          nights: number | null;
+          notes: string | null;
+          start_date: string | null;
+          status: string;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          best_time?: string | null;
+          checklist?: Json;
+          cost_high?: number | null;
+          cost_low?: number | null;
+          cost_per?: string;
+          created_at?: string;
+          destination: string;
+          end_date?: string | null;
+          family_id?: string | null;
+          favorite?: boolean;
+          id?: string;
+          interested?: string[];
+          item_id?: string | null;
+          link?: string | null;
+          nights?: number | null;
+          notes?: string | null;
+          start_date?: string | null;
+          status?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Update: {
+          best_time?: string | null;
+          checklist?: Json;
+          cost_high?: number | null;
+          cost_low?: number | null;
+          cost_per?: string;
+          created_at?: string;
+          destination?: string;
+          end_date?: string | null;
+          family_id?: string | null;
+          favorite?: boolean;
+          id?: string;
+          interested?: string[];
+          item_id?: string | null;
+          link?: string | null;
+          nights?: number | null;
+          notes?: string | null;
+          start_date?: string | null;
+          status?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       user_type_colors: {
         Row: {
           color: string;
