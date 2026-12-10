@@ -14,5 +14,6 @@ export * from "./itemForm";
 export * from "./widget";
 export * from "./agenda";
 export * from "./shopping";
+export * from "./meals";
 export * from "./quickAdd";
 export * from "./reminders";

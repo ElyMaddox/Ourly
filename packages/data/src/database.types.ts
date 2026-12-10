@@ -563,6 +563,51 @@ export type Database = {
         };
         Relationships: [];
       };
+      meals: {
+        Row: {
+          created_at: string;
+          family_id: string | null;
+          favorite: boolean;
+          id: string;
+          ingredients: string[];
+          instructions: string | null;
+          last_shopped_at: string | null;
+          name: string;
+          notes: string | null;
+          source_url: string | null;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          family_id?: string | null;
+          favorite?: boolean;
+          id?: string;
+          ingredients?: string[];
+          instructions?: string | null;
+          last_shopped_at?: string | null;
+          name: string;
+          notes?: string | null;
+          source_url?: string | null;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Update: {
+          created_at?: string;
+          family_id?: string | null;
+          favorite?: boolean;
+          id?: string;
+          ingredients?: string[];
+          instructions?: string | null;
+          last_shopped_at?: string | null;
+          name?: string;
+          notes?: string | null;
+          source_url?: string | null;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       plaid_tokens: {
         Row: {
           access_token: string;

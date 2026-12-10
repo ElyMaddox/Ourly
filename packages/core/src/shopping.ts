@@ -72,6 +72,7 @@ const KEYWORDS: [ShoppingCategory, string[]][] = [
     "vinegar", "ketchup", "mustard", "mayo", "mayonnaise", "salsa", "sauce", "soup", "broth", "stock", "can",
     "canned", "beans", "lentil", "cereal", "oatmeal", "oats", "granola", "baking soda", "baking powder", "yeast",
     "vanilla", "coffee", "tea", "nutella", "tortilla", "taco", "quinoa", "breadcrumbs", "dressing", "olive",
+    "powder", "seasoning", "bouillon", "diced tomato", "crushed tomato", "tomato paste", "canned tomato",
   ]],
   ["Drinks", ["water", "juice", "soda", "pop", "sparkling", "seltzer", "lemonade", "gatorade", "beer", "wine", "kombucha", "drink", "coke", "la croix"]],
   ["Dairy & Eggs", [

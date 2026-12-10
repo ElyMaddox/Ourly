@@ -118,6 +118,7 @@ function ShoppingList({ listId, items, app, shared }: { listId: ShoppingListId; 
   return (
     <>
       <AddBox items={items} onAdd={addText} />
+      <Link href="/meals" className="inline-block text-sm font-medium text-accent hover:underline">🍽️ Add ingredients from meal ideas</Link>
       {notice && <p className="rounded-md bg-surface-muted p-2 text-sm text-ink-muted">{notice}</p>}
       {error && <p className="rounded-md bg-red-50 p-2 text-sm text-red-700">{error}</p>}
 
