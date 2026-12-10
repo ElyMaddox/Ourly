@@ -48,7 +48,11 @@ export async function plaid<T>(path: string, body: Record<string, unknown>): Pro
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
     const j = json as { error_code?: string; error_type?: string; error_message?: string; display_message?: string };
-    throw new PlaidError(j.error_code ?? "UNKNOWN", j.error_type ?? "API_ERROR", j.display_message ?? j.error_message ?? `Plaid request failed (${res.status})`);
+    const code = j.error_code ?? "UNKNOWN";
+    const message = code === "INVALID_API_KEYS"
+      ? `Plaid rejected the keys. Check that PLAID_SECRET in Vercel is the ${plaidBase().includes("production") ? "Production" : "Sandbox"} secret for PLAID_ENV, then redeploy.`
+      : j.display_message ?? j.error_message ?? `Plaid request failed (${res.status})`;
+    throw new PlaidError(code, j.error_type ?? "API_ERROR", message);
   }
   return json as T;
 }
