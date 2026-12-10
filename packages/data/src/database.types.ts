@@ -5,6 +5,45 @@ export type Database = {
   __InternalSupabase: { PostgrestVersion: "17.1" };
   public: {
     Tables: {
+      account_shares: {
+        Row: {
+          account_id: string;
+          created_at: string;
+          family_id: string;
+          level: string;
+        };
+        Insert: {
+          account_id: string;
+          created_at?: string;
+          family_id: string;
+          level?: string;
+        };
+        Update: {
+          account_id?: string;
+          created_at?: string;
+          family_id?: string;
+          level?: string;
+        };
+        Relationships: [];
+      };
+      balance_snapshots: {
+        Row: {
+          account_id: string;
+          current_cents: number | null;
+          day: string;
+        };
+        Insert: {
+          account_id: string;
+          current_cents?: number | null;
+          day: string;
+        };
+        Update: {
+          account_id?: string;
+          current_cents?: number | null;
+          day?: string;
+        };
+        Relationships: [];
+      };
       bank_accounts: {
         Row: {
           available_cents: number | null;
@@ -101,6 +140,69 @@ export type Database = {
         };
         Relationships: [];
       };
+      budget_categories: {
+        Row: {
+          color: string;
+          created_at: string;
+          id: string;
+          key: string | null;
+          kind: string;
+          name: string;
+          owner_id: string | null;
+          position: number;
+        };
+        Insert: {
+          color?: string;
+          created_at?: string;
+          id?: string;
+          key?: string | null;
+          kind?: string;
+          name: string;
+          owner_id?: string | null;
+          position?: number;
+        };
+        Update: {
+          color?: string;
+          created_at?: string;
+          id?: string;
+          key?: string | null;
+          kind?: string;
+          name?: string;
+          owner_id?: string | null;
+          position?: number;
+        };
+        Relationships: [];
+      };
+      budgets: {
+        Row: {
+          amount_cents: number;
+          category_id: string | null;
+          created_at: string;
+          created_by: string;
+          family_id: string | null;
+          id: string;
+          user_id: string | null;
+        };
+        Insert: {
+          amount_cents: number;
+          category_id?: string | null;
+          created_at?: string;
+          created_by?: string;
+          family_id?: string | null;
+          id?: string;
+          user_id?: string | null;
+        };
+        Update: {
+          amount_cents?: number;
+          category_id?: string | null;
+          created_at?: string;
+          created_by?: string;
+          family_id?: string | null;
+          id?: string;
+          user_id?: string | null;
+        };
+        Relationships: [];
+      };
       calendars: {
         Row: {
           created_at: string;
@@ -125,6 +227,30 @@ export type Database = {
           kind?: Database["public"]["Enums"]["calendar_kind"];
           name?: string;
           owner_id?: string | null;
+        };
+        Relationships: [];
+      };
+      category_rules: {
+        Row: {
+          category_id: string;
+          created_at: string;
+          id: string;
+          merchant: string;
+          user_id: string;
+        };
+        Insert: {
+          category_id: string;
+          created_at?: string;
+          id?: string;
+          merchant: string;
+          user_id?: string;
+        };
+        Update: {
+          category_id?: string;
+          created_at?: string;
+          id?: string;
+          merchant?: string;
+          user_id?: string;
         };
         Relationships: [];
       };
@@ -469,6 +595,75 @@ export type Database = {
           id?: string;
           item_id?: string;
           minutes_before?: number;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      transactions: {
+        Row: {
+          account_id: string;
+          amount_cents: number;
+          authorized_date: string | null;
+          category_by_user: boolean;
+          category_id: string | null;
+          created_at: string;
+          currency: string;
+          date: string;
+          hidden: boolean;
+          id: string;
+          logo_url: string | null;
+          merchant_name: string | null;
+          name: string;
+          note: string | null;
+          pending: boolean;
+          pending_transaction_id: string | null;
+          pfc_detailed: string | null;
+          pfc_primary: string | null;
+          plaid_transaction_id: string;
+          user_id: string;
+        };
+        Insert: {
+          account_id: string;
+          amount_cents: number;
+          authorized_date?: string | null;
+          category_by_user?: boolean;
+          category_id?: string | null;
+          created_at?: string;
+          currency?: string;
+          date: string;
+          hidden?: boolean;
+          id?: string;
+          logo_url?: string | null;
+          merchant_name?: string | null;
+          name?: string;
+          note?: string | null;
+          pending?: boolean;
+          pending_transaction_id?: string | null;
+          pfc_detailed?: string | null;
+          pfc_primary?: string | null;
+          plaid_transaction_id: string;
+          user_id: string;
+        };
+        Update: {
+          account_id?: string;
+          amount_cents?: number;
+          authorized_date?: string | null;
+          category_by_user?: boolean;
+          category_id?: string | null;
+          created_at?: string;
+          currency?: string;
+          date?: string;
+          hidden?: boolean;
+          id?: string;
+          logo_url?: string | null;
+          merchant_name?: string | null;
+          name?: string;
+          note?: string | null;
+          pending?: boolean;
+          pending_transaction_id?: string | null;
+          pfc_detailed?: string | null;
+          pfc_primary?: string | null;
+          plaid_transaction_id?: string;
           user_id?: string;
         };
         Relationships: [];

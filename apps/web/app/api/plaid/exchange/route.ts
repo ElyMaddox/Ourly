@@ -1,6 +1,8 @@
-import { adminClient, HttpError, plaid, readJson, requireUser, route, syncAccounts } from "@/lib/server/plaid";
+import { adminClient, HttpError, plaid, PlaidError, readJson, requireUser, route, syncAccounts } from "@/lib/server/plaid";
+import { syncTransactions } from "@/lib/server/sync";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 /** Finish linking a bank: swap Link's public token for an access token and load the accounts. */
 export const POST = route(async (req) => {
@@ -33,5 +35,11 @@ export const POST = route(async (req) => {
   if (tok.error) throw new Error(tok.error.message);
 
   await syncAccounts(conn, ex.access_token);
+  try {
+    // Usually empty right after linking; Plaid sends a webhook when history is ready.
+    await syncTransactions(conn, ex.access_token);
+  } catch (e) {
+    if (!(e instanceof PlaidError)) throw e;
+  }
   return { connection_id: conn.id };
 });

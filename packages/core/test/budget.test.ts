@@ -113,3 +113,132 @@ describe("plaid mapping", () => {
     expect(connectionStatusFor("INSTITUTION_DOWN")).toBe("error");
   });
 });
+
+import {
+  addDaysToKey,
+  categoryKeyForPlaid,
+  dailySpending,
+  limitProgress,
+  merchantKey,
+  monthElapsed,
+  monthLabel,
+  monthRange,
+  netWorthSeries,
+  periodRange,
+  scopeAccounts,
+  shiftMonth,
+  summarizeSpending,
+  type BankTransaction,
+  type BudgetCategory,
+} from "../src";
+
+const cat = (key: string, kind: BudgetCategory["kind"] = "expense", position = 1): BudgetCategory =>
+  ({ id: `cat-${key}`, key, name: key, color: "#000000", kind, position, owner_id: null });
+const CATS = [cat("groceries"), cat("dining", "expense", 2), cat("other", "expense", 13), cat("income", "income", 20), cat("transfers", "transfer", 21)];
+
+let t = 0;
+function tx(over: Partial<BankTransaction> = {}): BankTransaction {
+  t++;
+  return {
+    id: `t${t}`, account_id: "a1", user_id: "u1", plaid_transaction_id: `pt${t}`, date: "2026-12-05",
+    authorized_date: null, amount_cents: 1000, currency: "USD", name: "Store", merchant_name: null, logo_url: null,
+    pfc_primary: null, pfc_detailed: null, category_id: "cat-groceries", category_by_user: false,
+    pending: false, hidden: false, note: null, ...over,
+  };
+}
+
+describe("plaid categories", () => {
+  it("maps detailed codes first, then primary, else Other", () => {
+    expect(categoryKeyForPlaid("FOOD_AND_DRINK", "FOOD_AND_DRINK_GROCERIES")).toBe("groceries");
+    expect(categoryKeyForPlaid("FOOD_AND_DRINK", "FOOD_AND_DRINK_COFFEE")).toBe("dining");
+    expect(categoryKeyForPlaid("LOAN_PAYMENTS", "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT")).toBe("transfers");
+    expect(categoryKeyForPlaid("LOAN_PAYMENTS", "LOAN_PAYMENTS_CAR_PAYMENT")).toBe("other");
+    expect(categoryKeyForPlaid("INCOME", "INCOME_WAGES")).toBe("income");
+    expect(categoryKeyForPlaid(null, null)).toBe("other");
+  });
+  it("normalizes merchants for rules", () => {
+    expect(merchantKey({ merchant_name: "  Trader  Joe's ", name: "x" })).toBe("trader joe's");
+    expect(merchantKey({ merchant_name: null, name: "ACH DEPOSIT" })).toBe("ach deposit");
+  });
+});
+
+describe("periods", () => {
+  it("builds month, week, year and rolling ranges", () => {
+    expect(monthRange("2026-02-10")).toEqual({ start: "2026-02-01", end: "2026-02-28" });
+    expect(periodRange("last_month", "2026-01-15")).toEqual({ start: "2025-12-01", end: "2025-12-31" });
+    // 2026-12-10 is a Thursday
+    expect(periodRange("this_week", "2026-12-10", 0)).toEqual({ start: "2026-12-06", end: "2026-12-12" });
+    expect(periodRange("this_week", "2026-12-10", 1)).toEqual({ start: "2026-12-07", end: "2026-12-13" });
+    expect(periodRange("last_30", "2026-12-10")).toEqual({ start: "2026-11-11", end: "2026-12-10" });
+    expect(periodRange("this_year", "2026-12-10")).toEqual({ start: "2026-01-01", end: "2026-12-31" });
+    expect(addDaysToKey("2026-12-31", 1)).toBe("2027-01-01");
+    expect(shiftMonth("2026-12-31", 2)).toBe("2027-02-01");
+    expect(monthLabel("2026-12-10")).toBe("December 2026");
+  });
+});
+
+describe("spending", () => {
+  const range = monthRange("2026-12-01");
+  it("sums expenses with refunds, keeps income apart, skips transfers, hidden and out-of-range", () => {
+    const s = summarizeSpending([
+      tx({ amount_cents: 5000 }),
+      tx({ amount_cents: -1000 }), // refund
+      tx({ amount_cents: 2500, category_id: "cat-dining" }),
+      tx({ amount_cents: 999, category_id: null }), // uncategorized → Other
+      tx({ amount_cents: -300000, category_id: "cat-income" }),
+      tx({ amount_cents: 40000, category_id: "cat-transfers" }),
+      tx({ amount_cents: 7000, hidden: true }),
+      tx({ amount_cents: 7000, date: "2026-11-30" }),
+    ], CATS, range);
+    expect(s.spent).toBe(5000 - 1000 + 2500 + 999);
+    expect(s.income).toBe(300000);
+    expect(s.byCategory.map((c) => [c.category.key, c.cents])).toEqual([["groceries", 4000], ["dining", 2500], ["other", 999]]);
+  });
+  it("totals per day", () => {
+    const days = dailySpending([tx({ date: "2026-12-02", amount_cents: 100 }), tx({ date: "2026-12-02", amount_cents: 50 })], CATS, { start: "2026-12-01", end: "2026-12-03" });
+    expect(days).toEqual([{ day: "2026-12-01", cents: 0 }, { day: "2026-12-02", cents: 150 }, { day: "2026-12-03", cents: 0 }]);
+  });
+});
+
+describe("limits", () => {
+  it("colors by how much is used", () => {
+    expect(limitProgress(7900, 10000).state).toBe("ok");
+    expect(limitProgress(8000, 10000).state).toBe("warn");
+    expect(limitProgress(10000, 10000).state).toBe("warn");
+    expect(limitProgress(10001, 10000).state).toBe("over");
+    expect(limitProgress(-500, 10000).ratio).toBe(0);
+    expect(limitProgress(2500, 10000).remaining).toBe(7500);
+  });
+  it("knows how far through the month we are", () => {
+    const dec = monthRange("2026-12-01");
+    expect(monthElapsed(dec, "2026-12-31")).toBe(1);
+    expect(monthElapsed(dec, "2027-01-02")).toBe(1);
+    expect(monthElapsed(dec, "2026-11-30")).toBe(0);
+    expect(monthElapsed(monthRange("2026-11-01"), "2026-11-15")).toBe(0.5);
+  });
+});
+
+describe("scope", () => {
+  const accts = [acct({ id: "mine", user_id: "me" }), acct({ id: "hers", user_id: "her" }), acct({ id: "herbal", user_id: "her" })];
+  it("uses my accounts for Mine and shared ones for a family", () => {
+    const shares = [
+      { account_id: "hers", family_id: "f1", level: "full" as const },
+      { account_id: "herbal", family_id: "f1", level: "balance" as const },
+      { account_id: "mine", family_id: "f2", level: "full" as const },
+    ];
+    const mine = scopeAccounts({ kind: "mine" }, accts, shares, "me");
+    expect(mine.balances.map((a) => a.id)).toEqual(["mine"]);
+    const fam = scopeAccounts({ kind: "family", familyId: "f1" }, accts, shares, "me");
+    expect(fam.balances.map((a) => a.id)).toEqual(["hers", "herbal"]);
+    expect([...fam.spendingIds]).toEqual(["hers"]);
+  });
+  it("builds a net worth series carrying balances forward", () => {
+    const a = [acct({ id: "chk", type: "depository" }), acct({ id: "cc", type: "credit" })];
+    const s = netWorthSeries([
+      { account_id: "chk", day: "2026-12-01", current_cents: 1000 },
+      { account_id: "cc", day: "2026-12-01", current_cents: 300 },
+      { account_id: "chk", day: "2026-12-02", current_cents: 1500 },
+    ], a);
+    expect(s).toEqual([{ day: "2026-12-01", cents: 700 }, { day: "2026-12-02", cents: 1200 }]);
+  });
+});
