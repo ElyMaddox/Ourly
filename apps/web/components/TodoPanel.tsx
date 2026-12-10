@@ -11,22 +11,30 @@ import {
   clampProgress,
   formatDate,
   formatTime,
+  nextOpenOccurrence,
+  occurrenceOnDay,
+  overdueTodos,
   progressAt,
   shownProgress,
   urgencyInfo,
   type ItemWithLinks,
+  type Occurrence,
   type TodoNode,
   type UrgencyLevel,
 } from "@ourly/core";
-import { createItem, keys, scheduleItem, setCompleted, setProgress, setUrgency, useClient, useTodayTodos, useTodos } from "@ourly/data";
+import { createItem, keys, scheduleItem, setCompleted, setProgress, setUrgency, useClient, useTaskOverrides, useTodayTodos, useTodos } from "@ourly/data";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "./Avatar";
+import { useToast } from "./Toast";
 import type { EditorTarget } from "./ItemEditor";
 import type { AppData } from "@/lib/useAppData";
 
 interface Actions {
-  toggle: (i: ItemWithLinks) => void;
+  /** For a repeating to-do, `occ` is the occurrence shown; only it is checked off. */
+  toggle: (i: ItemWithLinks, occ?: Occurrence | null) => void;
+  /** The occurrence a repeating top-level to-do shows (today's, or the next open one). */
+  occurrence: (i: ItemWithLinks) => Occurrence | null;
   open: (i: ItemWithLinks) => void;
   schedule: (i: ItemWithLinks) => void;
   unschedule: (i: ItemWithLinks) => void;
@@ -49,8 +57,15 @@ export function TodoPanel({ app, onEdit, show }: {
 }) {
   const sb = useClient();
   const qc = useQueryClient();
+  const toast = useToast();
   const { groups, archived, isLoading } = useTodos(app.me?.archive_after_days ?? 3, show);
-  const { today } = useTodayTodos(app.tz, show);
+  const { today, data: allTasks } = useTodayTodos(app.tz, show);
+  const overrides = useTaskOverrides();
+  // Open one-off to-dos whose day has passed; shown on top of "Due today".
+  const overdue = useMemo(() => {
+    const list = overdueTodos(allTasks ?? [], new Date(), app.tz);
+    return show ? list.filter((n) => show(n.item)) : list;
+  }, [allTasks, app.tz, show]);
   const [tab, setTab] = useState<"all" | "today">("all");
   useEffect(() => {
     if (localStorage.getItem("ourly.todoTab") === "today") setTab("today");
@@ -64,23 +79,33 @@ export function TodoPanel({ app, onEdit, show }: {
 
   const refresh = () => qc.invalidateQueries({ queryKey: keys.items });
 
-  /** Change one task in the cached list right away, then save. */
-  async function optimistic(id: string, patch: Partial<ItemWithLinks>, save: () => Promise<unknown>) {
+  /** Change one task in the cached list right away, then save. On failure the refresh puts it back. */
+  async function optimistic(id: string, patch: Partial<ItemWithLinks>, save: () => Promise<unknown>, what = "save that") {
     await qc.cancelQueries({ queryKey: keys.tasks });
     qc.setQueryData<ItemWithLinks[]>(keys.tasks, (old) => old?.map((t) => (t.id === id ? { ...t, ...patch } : t)));
     try {
       await save();
+    } catch (e) {
+      toast.fail(what, e);
     } finally {
       void refresh();
     }
   }
 
+  const [adding, setAdding] = useState(false);
   async function quickAdd(e: React.FormEvent) {
     e.preventDefault();
-    if (!title.trim() || !app.personalCalendar) return;
-    await createItem(sb, { title: title.trim(), is_task: true, urgency, time_zone: app.tz }, [app.personalCalendar.id]);
-    setTitle("");
-    await refresh();
+    if (!title.trim() || !app.personalCalendar || adding) return;
+    setAdding(true);
+    try {
+      await createItem(sb, { title: title.trim(), is_task: true, urgency, time_zone: app.tz }, [app.personalCalendar.id]);
+      setTitle("");
+      await refresh();
+    } catch (err) {
+      toast.fail("add that to-do", err);
+    } finally {
+      setAdding(false);
+    }
   }
 
   // Dragging a row between urgency tiers (mouse and touch).
@@ -100,7 +125,7 @@ export function TodoPanel({ app, onEdit, show }: {
       moveRef.current = null;
       setMove(null);
       if (m?.over && m.over !== (m.item.urgency ?? 3)) {
-        void optimistic(m.item.id, { urgency: m.over }, () => setUrgency(sb, m.item.id, m.over!));
+        void optimistic(m.item.id, { urgency: m.over }, () => setUrgency(sb, m.item.id, m.over!), "change the urgency");
       }
     };
     window.addEventListener("pointermove", onMove);
@@ -114,15 +139,36 @@ export function TodoPanel({ app, onEdit, show }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [move !== null]);
 
+  // Which occurrence each repeating to-do shows: today's on "Due today", else the next one not done.
+  const occurrenceFor = useMemo(() => {
+    const map = new Map<string, Occurrence | null>();
+    const now = new Date();
+    for (const t of allTasks ?? []) {
+      if (!t.rrule || t.parent_id) continue;
+      map.set(t.id, tab === "today" ? occurrenceOnDay(t, overrides, now, app.tz) : nextOpenOccurrence(t, overrides, now, app.tz));
+    }
+    return map;
+  }, [allTasks, overrides, tab, app.tz]);
+  const openToday = today.filter((n) => {
+    const o = n.item.rrule ? occurrenceOnDay(n.item, overrides, new Date(), app.tz) : null;
+    return o ? !o.completedAt : !n.item.completed_at;
+  }).length;
+
   const actions: Actions = {
-    toggle: (item) => {
+    occurrence: (item) => occurrenceFor.get(item.id) ?? null,
+    toggle: (item, occ) => {
+      if (occ) {
+        const done = !occ.completedAt;
+        void optimistic(item.id, {}, () => setCompleted(sb, item, done, occ.originalStart), done ? "check it off" : "un-check it");
+        return;
+      }
       const done = !item.completed_at;
-      void optimistic(item.id, { completed_at: done ? new Date().toISOString() : null }, () => setCompleted(sb, item, done));
+      void optimistic(item.id, { completed_at: done ? new Date().toISOString() : null }, () => setCompleted(sb, item, done), done ? "check it off" : "un-check it");
     },
     open: (item) => onEdit({ mode: "edit", item }),
     schedule: (item) => onEdit({ mode: "edit", item, focusSchedule: true }),
-    unschedule: async (item) => { await scheduleItem(sb, item.id, null, null); await refresh(); },
-    progress: (item, value) => void optimistic(item.id, { progress: value }, () => setProgress(sb, item.id, value)),
+    unschedule: (item) => void optimistic(item.id, { start_at: null, end_at: null, rrule: null }, () => scheduleItem(sb, item.id, null, null), "unschedule it"),
+    progress: (item, value) => void optimistic(item.id, { progress: value }, () => setProgress(sb, item.id, value), "save progress"),
     startMove: (item, e) => {
       e.preventDefault();
       const m = { item, x: e.clientX, y: e.clientY, over: (item.urgency ?? 3) as UrgencyLevel };
@@ -134,7 +180,7 @@ export function TodoPanel({ app, onEdit, show }: {
   return (
     <div className={`flex h-full flex-col ${move ? "cursor-grabbing select-none" : ""}`}>
       <form onSubmit={quickAdd} className="flex items-center gap-2 border-b border-line p-2">
-        <input className="input min-w-0 flex-1" placeholder="Add a to-do…" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <input className="input min-w-0 flex-1" placeholder="Add a to-do…" aria-label="New to-do" value={title} onChange={(e) => setTitle(e.target.value)} />
         <div className="flex gap-1">
           {URGENCY_LEVELS.map((u) => (
             <button type="button" key={u.level} title={u.label} aria-label={`Urgency: ${u.label}`} onClick={() => setNewUrgency(u.level)}
@@ -142,7 +188,7 @@ export function TodoPanel({ app, onEdit, show }: {
               style={{ background: u.color, borderColor: urgency === u.level ? "var(--color-ink)" : u.color }} />
           ))}
         </div>
-        <button className="btn-primary px-2.5">Add</button>
+        <button className="btn-primary px-2.5" disabled={adding}>Add</button>
       </form>
 
       <div className="flex items-center gap-1 border-b border-line px-2 py-1.5 text-sm" role="tablist">
@@ -150,7 +196,7 @@ export function TodoPanel({ app, onEdit, show }: {
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => pickTab(t)}
             className={`rounded-md px-2.5 py-1 font-medium ${tab === t ? "bg-accent-soft text-accent" : "text-ink-muted hover:bg-surface-muted"}`}>
             {t === "all" ? "All" : "Due today"}
-            {t === "today" && <span className="ml-1 font-normal">{today.filter((n) => !n.item.completed_at).length}</span>}
+            {t === "today" && <span className="ml-1 font-normal">{openToday + overdue.length}</span>}
           </button>
         ))}
       </div>
@@ -158,15 +204,25 @@ export function TodoPanel({ app, onEdit, show }: {
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
         {isLoading && <p className="text-sm text-ink-muted">Loading…</p>}
 
-        {tab === "today" ? (
-          today.length === 0 ? (
+        {tab === "today" ? (<>
+          {overdue.length > 0 && (
+            <section className="mb-4">
+              <h2 className="mb-1.5 px-1 text-sm font-semibold text-red-600">
+                Overdue <span className="font-normal text-ink-muted">{overdue.length}</span>
+              </h2>
+              <ul className="overflow-hidden rounded-lg border border-red-200">
+                {overdue.map((t) => <TodoRow key={t.item.id} node={t} app={app} actions={actions} depth={0} />)}
+              </ul>
+            </section>
+          )}
+          {today.length === 0 ? (
             !isLoading && <p className="rounded-md border border-dashed border-line px-3 py-6 text-center text-sm text-ink-muted">Nothing due today.</p>
           ) : (
             <ul className="overflow-hidden rounded-lg border border-line">
               {today.map((t) => <TodoRow key={t.item.id} node={t} app={app} actions={actions} depth={0} />)}
             </ul>
-          )
-        ) : (<>
+          )}
+        </>) : (<>
         <div className="space-y-3">
           {groups.map((g) => {
             const isTarget = move?.over === g.urgency.level && move.over !== (move.item.urgency ?? 3);
@@ -225,15 +281,20 @@ function TodoRow({ node, app, actions, depth, moving }: {
   node: TodoNode<ItemWithLinks>; app: AppData; actions: Actions; depth: number; moving?: boolean;
 }) {
   const { item } = node;
-  const done = !!item.completed_at;
+  // A repeating to-do shows one occurrence (today's, or the next open one): its time and its check box.
+  const occ = depth === 0 ? actions.occurrence(item) : null;
+  const done = occ ? !!occ.completedAt : !!item.completed_at;
   const { color, unknown, type } = app.colorFor(item.type_id);
   const fill = urgencyInfo(item.urgency).color;
-  const when = item.start_at
-    ? `${formatDate(new Date(item.start_at), app.tz, { weekday: "short", month: "short", day: "numeric" })}${item.all_day ? "" : ` ${formatTime(new Date(item.start_at), app.tz)}`}`
-    : item.due_at
-      ? `Due ${formatDate(new Date(item.due_at), app.tz, { weekday: "short", month: "short", day: "numeric" })}${item.all_day ? "" : ` ${formatTime(new Date(item.due_at), app.tz)}`}`
+  const startAt = occ ? (occ.kind === "block" ? occ.start : null) : item.start_at ? new Date(item.start_at) : null;
+  const dueAt = occ ? (occ.kind === "due" ? occ.start : null) : item.due_at ? new Date(item.due_at) : null;
+  const day = (d: Date) => formatDate(d, app.tz, { weekday: "short", month: "short", day: "numeric" });
+  const when = startAt
+    ? `${day(startAt)}${item.all_day ? "" : ` ${formatTime(startAt, app.tz)}`}`
+    : dueAt
+      ? `Due ${day(dueAt)}${item.all_day ? "" : ` ${formatTime(dueAt, app.tz)}`}`
       : null;
-  const overdue = !done && item.due_at && new Date(item.due_at).getTime() < Date.now();
+  const overdue = !done && !!dueAt && dueAt.getTime() < Date.now();
   const shared = item.calendar_ids.some((id) => app.familyCalendarIds.has(id));
   const assignees = item.assignee_ids.map((id) => app.people.get(id)).filter((p) => !!p);
 
@@ -243,7 +304,7 @@ function TodoRow({ node, app, actions, depth, moving }: {
   const drag = useRef<{ x: number; from: number; moved: boolean } | null>(null);
   const [active, setActive] = useState(false);
   const rowRef = useRef<HTMLLIElement>(null);
-  const saved = shownProgress(item);
+  const saved = shownProgress({ progress: item.progress, completed_at: done ? "done" : null });
   const progress = dragValue ?? saved;
   // Hold the dragged value on screen until the list shows it, so nothing jumps after release.
   useEffect(() => {
@@ -295,7 +356,7 @@ function TodoRow({ node, app, actions, depth, moving }: {
           ) : (
             <span className="w-5 shrink-0" />
           )}
-          <input type="checkbox" className="h-4 w-4 shrink-0" checked={done} onChange={() => actions.toggle(item)} aria-label="Done" />
+          <input type="checkbox" className="h-4 w-4 shrink-0" checked={done} onChange={() => actions.toggle(item, occ)} aria-label={`Done: ${item.title}`} />
           <button className="min-w-0 flex-1 text-left" onClick={() => actions.open(item)}>
             <span className={`block truncate text-sm ${done ? "text-ink-muted line-through" : "font-medium"}`}>{item.title}</span>
             <span className="flex flex-wrap items-center gap-x-2 text-xs text-ink-muted">
@@ -319,8 +380,8 @@ function TodoRow({ node, app, actions, depth, moving }: {
           )}
           {!done && depth === 0 && (
             item.start_at
-              ? <button className="btn-ghost text-xs text-ink-muted opacity-0 group-hover:opacity-100 max-sm:hidden" onClick={() => actions.unschedule(item)}>Unschedule</button>
-              : <button className="btn-ghost text-xs text-accent opacity-0 group-hover:opacity-100 max-sm:hidden" onClick={() => actions.schedule(item)}>Schedule</button>
+              ? <button className="btn-ghost text-xs text-ink-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-sm:hidden" onClick={() => actions.unschedule(item)}>Unschedule</button>
+              : <button className="btn-ghost text-xs text-accent opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-sm:hidden" onClick={() => actions.schedule(item)}>Schedule</button>
           )}
         </div>
 

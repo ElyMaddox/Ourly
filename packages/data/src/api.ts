@@ -122,19 +122,41 @@ export async function deleteCustomType(sb: OurlyClient, typeId: string) {
 // ---------------------------------------------------------------------------
 // Items
 // ---------------------------------------------------------------------------
+/** Ids per `.in()` filter. Keeps request URLs well under server limits as lists grow. */
+const IN_CHUNK = 150;
+
+/** Run a `.in(column, ids)` query in chunks and concatenate the rows. */
+async function selectIn<R>(ids: string[], query: (chunk: string[]) => PromiseLike<{ data: R[] | null; error: { message: string } | null }>): Promise<R[]> {
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += IN_CHUNK) chunks.push(ids.slice(i, i + IN_CHUNK));
+  const results = await Promise.all(chunks.map((c) => query(c)));
+  return results.flatMap((r) => check(r));
+}
+
+function groupBy<R>(rows: R[], key: (r: R) => string, value: (r: R) => string): Map<string, string[]> {
+  const map = new Map<string, string[]>();
+  for (const r of rows) {
+    const k = key(r);
+    const list = map.get(k);
+    if (list) list.push(value(r));
+    else map.set(k, [value(r)]);
+  }
+  return map;
+}
+
 async function attachLinks(sb: OurlyClient, items: Item[]): Promise<ItemWithLinks[]> {
   if (!items.length) return [];
   const ids = items.map((i) => i.id);
-  const [cals, assignees] = await Promise.all([
-    sb.from("item_calendars").select("*").in("item_id", ids),
-    sb.from("item_assignees").select("*").in("item_id", ids),
+  const [calRows, asRows] = await Promise.all([
+    selectIn(ids, (c) => sb.from("item_calendars").select("*").in("item_id", c)),
+    selectIn(ids, (c) => sb.from("item_assignees").select("*").in("item_id", c)),
   ]);
-  const calRows = check(cals);
-  const asRows = check(assignees);
+  const cals = groupBy(calRows, (r) => r.item_id, (r) => r.calendar_id);
+  const people = groupBy(asRows, (r) => r.item_id, (r) => r.user_id);
   return items.map((i) => ({
     ...i,
-    calendar_ids: calRows.filter((r) => r.item_id === i.id).map((r) => r.calendar_id),
-    assignee_ids: asRows.filter((r) => r.item_id === i.id).map((r) => r.user_id),
+    calendar_ids: cals.get(i.id) ?? [],
+    assignee_ids: people.get(i.id) ?? [],
   }));
 }
 
@@ -157,10 +179,15 @@ export async function fetchItemsInRange(sb: OurlyClient, range: DateRange): Prom
   ) as Item[];
   const withLinks = await attachLinks(sb, items);
   const recurringIds = items.filter((i) => i.rrule).map((i) => i.id);
-  const overrides = recurringIds.length
-    ? (check(await sb.from("item_occurrences").select("*").in("item_id", recurringIds)) as OccurrenceOverride[])
-    : [];
+  const overrides = (await selectIn(recurringIds, (c) =>
+    sb.from("item_occurrences").select("*").in("item_id", c),
+  )) as OccurrenceOverride[];
   return { items: withLinks, overrides };
+}
+
+/** Per-occurrence edits (check-offs, moves) for the given repeating items. */
+export async function fetchOverrides(sb: OurlyClient, itemIds: string[]): Promise<OccurrenceOverride[]> {
+  return (await selectIn(itemIds, (c) => sb.from("item_occurrences").select("*").in("item_id", c))) as OccurrenceOverride[];
 }
 
 /** Every task (dated or not) for the to-do list. */

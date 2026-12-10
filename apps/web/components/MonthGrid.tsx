@@ -54,7 +54,7 @@ export function MonthGrid({ grid, anchor, occurrences, app, onPickDay, onOpen, o
           const inMonth = toWall(d, tz).month === month;
           const isToday = key === todayKey;
           return (
-            <div key={key} role="button" tabIndex={0} onClick={() => onPickDay(d)} onKeyDown={(e) => e.key === "Enter" && onPickDay(d)}
+            <div key={key} role="button" tabIndex={0} onClick={() => onPickDay(d)} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onPickDay(d); } }} aria-label={formatDate(d, tz, { weekday: "long", month: "long", day: "numeric" }) + (list.length ? `, ${list.length} item${list.length === 1 ? "" : "s"}` : "")}
               className={`flex min-h-0 cursor-pointer flex-col gap-0.5 overflow-hidden border-r border-b border-line p-1 hover:bg-surface-muted ${inMonth ? "" : "bg-surface-muted/50 text-ink-muted"}`}>
               <div className="flex justify-end">
                 <span className={`flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-xs font-semibold ${isToday ? "bg-today text-white" : ""}`}>

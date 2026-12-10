@@ -23,29 +23,34 @@ function LoginForm() {
     setBusy(true);
     setMessage(null);
     const sb = getSupabase();
-    if (mode === "forgot") {
-      const { error } = await sb.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/reset-password`,
-      });
-      setMessage(error ? error.message : "If that email has an account, a reset link is on its way. Check your inbox.");
-    } else if (mode === "signin") {
-      const { error } = await sb.auth.signInWithPassword({ email, password });
-      if (error) setMessage(error.message);
-      else router.replace(next);
-    } else {
-      const { data, error } = await sb.auth.signUp({
-        email,
-        password,
-        options: {
-          data: { display_name: name, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone },
-          emailRedirectTo: `${window.location.origin}${next}`,
-        },
-      });
-      if (error) setMessage(error.message);
-      else if (data.session) router.replace(next);
-      else setMessage("Check your email to confirm your account, then sign in.");
+    try {
+      if (mode === "forgot") {
+        const { error } = await sb.auth.resetPasswordForEmail(email, {
+          redirectTo: `${window.location.origin}/reset-password`,
+        });
+        setMessage(error ? error.message : "If that email has an account, a reset link is on its way. Check your inbox.");
+      } else if (mode === "signin") {
+        const { error } = await sb.auth.signInWithPassword({ email, password });
+        if (error) setMessage(error.message);
+        else router.replace(next);
+      } else {
+        const { data, error } = await sb.auth.signUp({
+          email,
+          password,
+          options: {
+            data: { display_name: name, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+            emailRedirectTo: `${window.location.origin}${next}`,
+          },
+        });
+        if (error) setMessage(error.message);
+        else if (data.session) router.replace(next);
+        else setMessage("Check your email to confirm your account, then sign in.");
+      }
+    } catch {
+      setMessage(navigator.onLine ? "Couldn't reach Ourly. Try again in a moment." : "You're offline. Connect and try again.");
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   }
 
   return (
@@ -84,7 +89,7 @@ function LoginForm() {
         {mode === "forgot" && (
           <p className="text-sm text-ink-muted">Enter your email and we&apos;ll send a link to set a new password.</p>
         )}
-        {message && <p className="rounded-md bg-surface-muted p-2 text-sm">{message}</p>}
+        {message && <p role="alert" className="rounded-md bg-surface-muted p-2 text-sm">{message}</p>}
         <button className="btn-primary w-full" disabled={busy}>
           {mode === "signin" ? "Sign in" : mode === "signup" ? "Create account" : "Send reset link"}
         </button>

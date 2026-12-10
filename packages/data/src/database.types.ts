@@ -602,6 +602,51 @@ export type Database = {
         };
         Relationships: [];
       };
+      shopping_items: {
+        Row: {
+          category: string;
+          checked: boolean;
+          checked_at: string | null;
+          checked_by: string | null;
+          created_at: string;
+          family_id: string | null;
+          id: string;
+          name: string;
+          notes: string | null;
+          quantity: string | null;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          category?: string;
+          checked?: boolean;
+          checked_at?: string | null;
+          checked_by?: string | null;
+          created_at?: string;
+          family_id?: string | null;
+          id?: string;
+          name: string;
+          notes?: string | null;
+          quantity?: string | null;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Update: {
+          category?: string;
+          checked?: boolean;
+          checked_at?: string | null;
+          checked_by?: string | null;
+          created_at?: string;
+          family_id?: string | null;
+          id?: string;
+          name?: string;
+          notes?: string | null;
+          quantity?: string | null;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       transactions: {
         Row: {
           account_id: string;
