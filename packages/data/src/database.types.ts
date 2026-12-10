@@ -657,6 +657,7 @@ export type Database = {
           kind: string;
           monthly_cents: number | null;
           name: string;
+          pay_day: number | null;
           saved_cents: number;
           start_cents: number | null;
           target_cents: number;
@@ -672,6 +673,7 @@ export type Database = {
           kind: string;
           monthly_cents?: number | null;
           name: string;
+          pay_day?: number | null;
           saved_cents?: number;
           start_cents?: number | null;
           target_cents: number;
@@ -687,6 +689,7 @@ export type Database = {
           kind?: string;
           monthly_cents?: number | null;
           name?: string;
+          pay_day?: number | null;
           saved_cents?: number;
           start_cents?: number | null;
           target_cents?: number;

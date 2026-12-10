@@ -704,6 +704,8 @@ export interface SavingsGoal {
   saved_cents: number;
   monthly_cents: number | null;
   target_date: string | null;
+  /** Day of the month payments happen (1-28); null = the 1st. */
+  pay_day?: number | null;
 }
 
 export interface GoalProgress {
@@ -818,6 +820,60 @@ export function goalForecast(goal: SavingsGoal, account: BankAccount | undefined
   for (let i = 1; i <= months; i++) {
     v = goal.kind === "payoff" ? Math.max(0, Math.round(v * (1 + r)) - monthly) : Math.round(v * (1 + r)) + monthly;
     out.push({ month: shiftMonth(start, i), cents: v });
+  }
+  return out;
+}
+
+export interface ScheduledPayment {
+  date: string;
+  /** Paid in (savings) or paid toward the loan. */
+  amount: number;
+  /** Interest since the last payment: earned on savings, added to a loan. */
+  interest: number;
+  /** After this payment: the savings balance, or what's still owed. */
+  balance: number;
+  /** Total paid in so far, this one included. */
+  contributed: number;
+}
+
+/**
+ * The planned payments for a goal, from the next pay day until it's reached
+ * (or `max` payments). With an automatic amount (target date, no monthly set)
+ * each payment covers the days since the last one at the per-day rate, and
+ * the last one before the date covers the rest. Interest from the account's
+ * rate accrues by day between payments.
+ */
+export function goalSchedule(goal: SavingsGoal, account: BankAccount | undefined, today: string, max = 120): ScheduledPayment[] {
+  const p = goalProgress(goal, account, today);
+  if (p.remaining <= 0 || p.monthly <= 0) return [];
+  const day = String(goal.pay_day ?? 1).padStart(2, "0");
+  const thisMonth = `${today.slice(0, 8)}${day}`;
+  let date = thisMonth >= today ? thisMonth : `${shiftMonth(today, 1).slice(0, 8)}${day}`;
+  const payoff = goal.kind === "payoff";
+  const target = goal.kind === "save" ? goal.target_cents : 0;
+  const r = (account?.apr ?? 0) / 100 / 365.25;
+  const perDay = p.auto && goal.target_date ? requiredSaving(p.remaining, today, goal.target_date).perDay : 0;
+  let balance = payoff ? p.remaining : p.done;
+  let contributed = 0;
+  let prev = today;
+  const out: ScheduledPayment[] = [];
+  while (out.length < max) {
+    const days = Math.max(0, daysIn({ start: prev, end: date }) - 1);
+    const interest = Math.round(balance * r * days);
+    balance += interest;
+    const left = payoff ? balance : Math.max(0, target - balance);
+    if (left <= 0) break;
+    const next = `${shiftMonth(date, 1).slice(0, 8)}${day}`;
+    let amount = p.auto ? Math.ceil(perDay * days) : p.monthly;
+    if (p.auto && goal.target_date && next >= goal.target_date) amount = left; // last one before the date
+    amount = Math.min(amount, left);
+    if (amount <= 0) { date = next; continue; } // a pay day of today with nothing due yet
+    balance += payoff ? -amount : amount;
+    contributed += amount;
+    out.push({ date, amount, interest, balance, contributed });
+    if ((payoff ? balance : target - balance) <= 0) break;
+    prev = date;
+    date = next;
   }
   return out;
 }
