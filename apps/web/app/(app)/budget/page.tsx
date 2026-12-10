@@ -27,7 +27,7 @@ export default function BudgetPage() {
   const [tab, setTab] = useState<Tab>("overview");
   const [period, setPeriod] = useState<PeriodKind>("this_month");
   const [scopeId, setScopeId] = useState("mine");
-  const [spendingFilter, setSpendingFilter] = useState<{ categoryId?: string; personId?: string }>({});
+  const [spendingFilter, setSpendingFilter] = useState<{ categoryId?: string; personId?: string; merchant?: string }>({});
 
   useEffect(() => { setScopeId(localStorage.getItem(SCOPE_KEY) ?? "mine"); }, []);
   const chooseScope = (id: string) => { setScopeId(id); localStorage.setItem(SCOPE_KEY, id); };
@@ -59,7 +59,7 @@ export default function BudgetPage() {
   }, [data, me, scope.kind, family?.id, app.tz, app.weekStart, budgetsQ.data, app.people]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const noBanks = data && data.connections.length === 0 && scope.kind === "mine";
-  const openSpending = (filter: { categoryId?: string; personId?: string } = {}) => { setSpendingFilter(filter); setTab("spending"); };
+  const openSpending = (filter: { categoryId?: string; personId?: string; merchant?: string } = {}) => { setSpendingFilter(filter); setTab("spending"); };
 
   return (
     <div className="flex h-full flex-col">
@@ -99,8 +99,8 @@ export default function BudgetPage() {
           )}
           {ctx && !noBanks && (
             tab === "overview" ? <OverviewView ctx={ctx} period={period} setPeriod={setPeriod} openSpending={openSpending} />
-            : tab === "spending" ? <SpendingView key={`${scopeId}-${spendingFilter.categoryId ?? ""}-${spendingFilter.personId ?? ""}`} ctx={ctx} period={period} setPeriod={setPeriod}
-                initialCategory={spendingFilter.categoryId} initialPerson={spendingFilter.personId} />
+            : tab === "spending" ? <SpendingView key={`${scopeId}-${spendingFilter.categoryId ?? ""}-${spendingFilter.personId ?? ""}-${spendingFilter.merchant ?? ""}`} ctx={ctx} period={period} setPeriod={setPeriod}
+                initialCategory={spendingFilter.categoryId} initialPerson={spendingFilter.personId} initialMerchant={spendingFilter.merchant} />
             : tab === "budgets" ? <BudgetsView key={scopeId} ctx={ctx} />
             : <AccountsView data={ctx.data} ctx={ctx} families={app.families} />
           )}

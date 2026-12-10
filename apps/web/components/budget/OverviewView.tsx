@@ -7,6 +7,7 @@ import {
   netWorthSeries,
   periodRange,
   summarizeBalances,
+  spendingByMerchant,
   spendingByPerson,
   summarizeSpending,
   type PeriodKind,
@@ -35,7 +36,7 @@ export function OverviewView({ ctx, period, setPeriod, openSpending }: {
   ctx: BudgetCtx;
   period: PeriodKind;
   setPeriod: (p: PeriodKind) => void;
-  openSpending: (filter?: { categoryId?: string; personId?: string }) => void;
+  openSpending: (filter?: { categoryId?: string; personId?: string; merchant?: string }) => void;
 }) {
   const range = periodRange(period, ctx.today, ctx.weekStart);
   const q = useTransactions(range);
@@ -61,6 +62,8 @@ export function OverviewView({ ctx, period, setPeriod, openSpending }: {
   const family = ctx.scope.kind === "family";
   const people = useMemo(() => family ? spendingByPerson(inScope, ctx.categories, range) : [], [family, inScope, ctx.categories, range.start, range.end]); // eslint-disable-line react-hooks/exhaustive-deps
   const maxPerson = Math.max(1, ...people.map((p) => p.spent));
+
+  const merchants = useMemo(() => spendingByMerchant(inScope, ctx.categories, range).slice(0, 5), [inScope, ctx.categories, range.start, range.end]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const recent = inScope.filter((t) => !t.hidden).slice(0, 6);
 
@@ -151,6 +154,27 @@ export function OverviewView({ ctx, period, setPeriod, openSpending }: {
                 </li>
               );
             })}
+          </ul>
+        </section>
+      )}
+
+      {merchants.length > 0 && (
+        <section className="card p-3">
+          <div className="mb-1 flex items-baseline justify-between">
+            <h2>Top retailers</h2>
+            <button className="btn-ghost text-xs" onClick={() => openSpending()}>See all</button>
+          </div>
+          <ul className="divide-y divide-line">
+            {merchants.map((m) => (
+              <li key={m.key}>
+                <button className="flex w-full items-center gap-2 py-1.5 text-left text-sm" onClick={() => openSpending({ merchant: m.key })}>
+                  {m.logo_url ? <img src={m.logo_url} alt="" className="h-5 w-5 rounded-full object-cover" /> : <span className="h-5 w-5 rounded-full bg-surface-muted" />}
+                  <span className="min-w-0 flex-1 truncate">{m.name}</span>
+                  <span className="text-xs text-ink-muted">{m.count}×</span>
+                  <span className="w-20 text-right tabular-nums">{formatMoney(m.cents, "USD", { whole: true })}</span>
+                </button>
+              </li>
+            ))}
           </ul>
         </section>
       )}

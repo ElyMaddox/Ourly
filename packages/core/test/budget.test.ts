@@ -258,3 +258,20 @@ describe("family members", () => {
     expect(people[1]!.byCategory.map((c) => c.category.key)).toEqual(["groceries", "dining"]);
   });
 });
+
+import { spendingByMerchant } from "../src";
+
+describe("merchants", () => {
+  it("totals spending per retailer, merging spelling and subtracting refunds", () => {
+    const m = spendingByMerchant([
+      tx({ merchant_name: "Target", amount_cents: 5000 }),
+      tx({ merchant_name: "TARGET ", amount_cents: 2500 }),
+      tx({ merchant_name: "Target", amount_cents: -1000 }),
+      tx({ merchant_name: "Kroger", amount_cents: 9000 }),
+      tx({ merchant_name: "Employer", amount_cents: -500000, category_id: "cat-income" }),
+      tx({ merchant_name: null, name: "Card payment", amount_cents: 30000, category_id: "cat-transfers" }),
+    ], CATS, monthRange("2026-12-01"));
+    expect(m.map((x) => [x.name, x.cents, x.count])).toEqual([["Kroger", 9000, 1], ["Target", 6500, 3]]);
+    expect(m[1]!.key).toBe("target");
+  });
+});
