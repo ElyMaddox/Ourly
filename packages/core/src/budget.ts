@@ -540,3 +540,127 @@ export function spendingByMerchant(txs: BankTransaction[], categories: BudgetCat
     .map(({ names, ...t }) => ({ ...t, name: [...names].sort((a, b) => b[1] - a[1])[0]![0] }))
     .sort((a, b) => b.cents - a.cents || a.name.localeCompare(b.name));
 }
+
+// ---------------------------------------------------------------------------
+// Time series and averages (charts)
+// ---------------------------------------------------------------------------
+export type BucketSize = "day" | "week" | "month";
+
+export interface Bucket {
+  start: string;
+  end: string;
+  /** Short axis label: "Dec 5", "Dec 1–7", "Dec". */
+  label: string;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const shortDay = (key: string) => `${MONTHS[Number(key.slice(5, 7)) - 1]} ${Number(key.slice(8))}`;
+
+/** Days in a range, inclusive. */
+export function daysIn(r: DayRange): number {
+  const t = (k: string) => Date.UTC(Number(k.slice(0, 4)), Number(k.slice(5, 7)) - 1, Number(k.slice(8)));
+  return Math.round((t(r.end) - t(r.start)) / 86_400_000) + 1;
+}
+
+/** Days per bar: daily up to ~5 weeks, weekly up to ~4 months, monthly beyond. */
+export function bucketSizeFor(r: DayRange): BucketSize {
+  const n = daysIn(r);
+  return n <= 35 ? "day" : n <= 125 ? "week" : "month";
+}
+
+/** Split a range into chart buckets (weeks run from the range's first day; months are calendar months). */
+export function buckets(r: DayRange, size: BucketSize = bucketSizeFor(r)): Bucket[] {
+  const out: Bucket[] = [];
+  let start = r.start;
+  while (start <= r.end) {
+    let end: string;
+    if (size === "day") end = start;
+    else if (size === "week") end = addDaysToKey(start, 6);
+    else end = monthRange(start).end;
+    if (end > r.end) end = r.end;
+    const label = size === "day" ? shortDay(start)
+      : size === "week" ? `${shortDay(start)}–${start.slice(5, 7) === end.slice(5, 7) ? Number(end.slice(8)) : shortDay(end)}`
+      : MONTHS[Number(start.slice(5, 7)) - 1]!;
+    out.push({ start, end, label });
+    start = addDaysToKey(end, 1);
+  }
+  return out;
+}
+
+/** Narrows which transactions a chart or average counts. */
+export interface SpendFilter {
+  categoryId?: string;
+  merchant?: string;
+}
+
+export interface SeriesPoint extends Bucket {
+  spent: number;
+  income: number;
+  count: number;
+}
+
+/** Spending (and income) per bucket. With a category or retailer filter, income is only what matches it. */
+export function spendingSeries(
+  txs: BankTransaction[],
+  categories: BudgetCategory[],
+  range: DayRange,
+  filter: SpendFilter = {},
+  size: BucketSize = bucketSizeFor(range),
+): SeriesPoint[] {
+  const byId = new Map(categories.map((c) => [c.id, c]));
+  const other = categories.find((c) => c.key === "other");
+  const bs = buckets(range, size);
+  const points: SeriesPoint[] = bs.map((b) => ({ ...b, spent: 0, income: 0, count: 0 }));
+  for (const tx of txs) {
+    if (tx.hidden || !inRange(tx.date, range)) continue;
+    const cat = categoryOf(tx, byId, other);
+    if (!cat || cat.kind === "transfer") continue;
+    if (filter.categoryId && cat.id !== filter.categoryId) continue;
+    if (filter.merchant && merchantKey(tx) !== filter.merchant) continue;
+    // Buckets are sorted and contiguous: binary search by start.
+    let lo = 0, hi = points.length - 1;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (points[mid]!.start <= tx.date) lo = mid; else hi = mid - 1; }
+    const p = points[lo]!;
+    if (cat.kind === "income") p.income -= tx.amount_cents;
+    else { p.spent += tx.amount_cents; p.count++; }
+  }
+  return points;
+}
+
+export interface Averages {
+  spent: number;
+  income: number;
+  count: number;
+  /** Days counted: the range, cut off at today for a period still running. */
+  days: number;
+  perDay: number;
+  perWeek: number;
+  /** Per 30.44-day month. */
+  perMonth: number;
+  incomePerMonth: number;
+  perPurchase: number;
+  /** (income − spent) / income, null without income. */
+  savingsRate: number | null;
+}
+
+/**
+ * Totals and averages for a range. Days in the future are not counted, so
+ * "per day" this month means per day so far.
+ */
+export function spendingAverages(points: SeriesPoint[], range: DayRange, today: string): Averages {
+  const spent = points.reduce((s, p) => s + p.spent, 0);
+  const income = points.reduce((s, p) => s + p.income, 0);
+  const count = points.reduce((s, p) => s + p.count, 0);
+  const end = today < range.end ? today : range.end;
+  const days = end < range.start ? 0 : daysIn({ start: range.start, end });
+  const perDay = days ? spent / days : 0;
+  return {
+    spent, income, count, days,
+    perDay: Math.round(perDay),
+    perWeek: Math.round(perDay * 7),
+    perMonth: Math.round(perDay * 30.44),
+    incomePerMonth: days ? Math.round((income / days) * 30.44) : 0,
+    perPurchase: count ? Math.round(spent / count) : 0,
+    savingsRate: income > 0 ? (income - spent) / income : null,
+  };
+}

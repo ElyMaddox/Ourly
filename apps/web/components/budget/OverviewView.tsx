@@ -7,7 +7,9 @@ import {
   netWorthSeries,
   periodRange,
   summarizeBalances,
+  spendingAverages,
   spendingByMerchant,
+  spendingSeries,
   spendingByPerson,
   summarizeSpending,
   type PeriodKind,
@@ -16,7 +18,9 @@ import { useSnapshots, useTransactions } from "@ourly/data";
 import { useMemo } from "react";
 import { Avatar } from "@/components/Avatar";
 import { LineChart } from "@/components/gym/LineChart";
+import { RetailersCard } from "./RetailersCard";
 import { CategoryDot, fmtDay, LimitBar, PeriodPicker, scopeBudgets, type BudgetCtx } from "./shared";
+import { Kpi, SpendChart } from "./SpendChart";
 import { TransactionRow } from "./TransactionRow";
 
 function Tile({ label, cents, note, tone }: { label: string; cents: number; note?: string; tone?: "good" | "bad" }) {
@@ -39,6 +43,8 @@ export function OverviewView({ ctx, period, setPeriod, openSpending }: {
   openSpending: (filter?: { categoryId?: string; personId?: string; merchant?: string }) => void;
 }) {
   const range = periodRange(period, ctx.today, ctx.weekStart);
+  // Charts stop at today, so a running period has no empty future bars.
+  const chartRange = { start: range.start, end: range.end < ctx.today ? range.end : ctx.today < range.start ? range.start : ctx.today };
   const q = useTransactions(range);
   const since = addDaysToKey(ctx.today, -365);
   const snaps = useSnapshots(since);
@@ -63,7 +69,10 @@ export function OverviewView({ ctx, period, setPeriod, openSpending }: {
   const people = useMemo(() => family ? spendingByPerson(inScope, ctx.categories, range) : [], [family, inScope, ctx.categories, range.start, range.end]); // eslint-disable-line react-hooks/exhaustive-deps
   const maxPerson = Math.max(1, ...people.map((p) => p.spent));
 
-  const merchants = useMemo(() => spendingByMerchant(inScope, ctx.categories, range).slice(0, 5), [inScope, ctx.categories, range.start, range.end]); // eslint-disable-line react-hooks/exhaustive-deps
+  const merchants = useMemo(() => spendingByMerchant(inScope, ctx.categories, range), [inScope, ctx.categories, range.start, range.end]); // eslint-disable-line react-hooks/exhaustive-deps
+  const series = useMemo(() => spendingSeries(inScope, ctx.categories, chartRange), [inScope, ctx.categories, chartRange.start, chartRange.end]); // eslint-disable-line react-hooks/exhaustive-deps
+  const avg = spendingAverages(series, chartRange, ctx.today);
+  const money = (c: number) => formatMoney(c, "USD", { whole: true });
 
   const recent = inScope.filter((t) => !t.hidden).slice(0, 6);
 
@@ -77,6 +86,22 @@ export function OverviewView({ ctx, period, setPeriod, openSpending }: {
         <Tile label="Left over" cents={s.income - s.spent} tone={s.income - s.spent < 0 ? "bad" : undefined} />
         <Tile label="Net worth" cents={balances.netWorth} note={`Cash ${formatMoney(balances.cash, "USD", { whole: true })} · Cards ${formatMoney(balances.credit, "USD", { whole: true })}`} />
       </div>
+
+      <section className="card p-3">
+        <h2 className="mb-2">Spending and income</h2>
+        {q.isLoading ? <p className="text-sm text-ink-muted">Loading…</p> : (
+          <SpendChart points={series} label={`Spending and income by ${series.length > 0 && series[0]!.start === series[0]!.end ? "day" : "period"}`} />
+        )}
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <Kpi label="Avg per day" value={money(avg.perDay)} note={avg.days ? `over ${avg.days} day${avg.days === 1 ? "" : "s"}` : undefined} />
+          <Kpi label="Avg per week" value={money(avg.perWeek)} />
+          <Kpi label="Avg per month" value={money(avg.perMonth)} />
+          <Kpi label="Income per month" value={money(avg.incomePerMonth)} tone="good" />
+          <Kpi label="Avg purchase" value={money(avg.perPurchase)} note={`${avg.count} purchases`} />
+          <Kpi label="Savings rate" value={avg.savingsRate == null ? "—" : `${Math.round(avg.savingsRate * 100)}%`}
+            tone={avg.savingsRate == null ? undefined : avg.savingsRate < 0 ? "bad" : "good"} note="of income kept" />
+        </div>
+      </section>
 
       {overall && (
         <section className="card p-3">
@@ -159,24 +184,8 @@ export function OverviewView({ ctx, period, setPeriod, openSpending }: {
       )}
 
       {merchants.length > 0 && (
-        <section className="card p-3">
-          <div className="mb-1 flex items-baseline justify-between">
-            <h2>Top retailers</h2>
-            <button className="btn-ghost text-xs" onClick={() => openSpending()}>See all</button>
-          </div>
-          <ul className="divide-y divide-line">
-            {merchants.map((m) => (
-              <li key={m.key}>
-                <button className="flex w-full items-center gap-2 py-1.5 text-left text-sm" onClick={() => openSpending({ merchant: m.key })}>
-                  {m.logo_url ? <img src={m.logo_url} alt="" className="h-5 w-5 rounded-full object-cover" /> : <span className="h-5 w-5 rounded-full bg-surface-muted" />}
-                  <span className="min-w-0 flex-1 truncate">{m.name}</span>
-                  <span className="text-xs text-ink-muted">{m.count}×</span>
-                  <span className="w-20 text-right tabular-nums">{formatMoney(m.cents, "USD", { whole: true })}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <RetailersCard merchants={merchants} onSelect={(key) => openSpending({ merchant: key })}
+          action={<button className="btn-ghost text-xs" onClick={() => openSpending()}>Transactions</button>} />
       )}
 
       <section className="card p-3">

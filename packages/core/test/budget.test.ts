@@ -275,3 +275,49 @@ describe("merchants", () => {
     expect(m[1]!.key).toBe("target");
   });
 });
+
+import { bucketSizeFor, buckets, daysIn, spendingAverages, spendingSeries } from "../src";
+
+describe("charts", () => {
+  it("picks bucket sizes and labels", () => {
+    expect(daysIn({ start: "2026-12-01", end: "2026-12-31" })).toBe(31);
+    expect(bucketSizeFor(monthRange("2026-12-01"))).toBe("day");
+    expect(bucketSizeFor({ start: "2026-09-01", end: "2026-12-10" })).toBe("week");
+    expect(bucketSizeFor({ start: "2026-01-01", end: "2026-12-31" })).toBe("month");
+    const w = buckets({ start: "2026-11-25", end: "2026-12-10" }, "week");
+    expect(w.map((b) => [b.start, b.end, b.label])).toEqual([
+      ["2026-11-25", "2026-12-01", "Nov 25–Dec 1"],
+      ["2026-12-02", "2026-12-08", "Dec 2–8"],
+      ["2026-12-09", "2026-12-10", "Dec 9–10"],
+    ]);
+    expect(buckets({ start: "2026-01-01", end: "2026-12-31" }).map((b) => b.label)).toHaveLength(12);
+  });
+  it("builds a series with filters and averages to date", () => {
+    const range = monthRange("2026-12-01");
+    const txs = [
+      tx({ date: "2026-12-01", amount_cents: 1000, merchant_name: "Kroger" }),
+      tx({ date: "2026-12-01", amount_cents: 2000, category_id: "cat-dining", merchant_name: "Chipotle" }),
+      tx({ date: "2026-12-04", amount_cents: 3000, merchant_name: "Kroger" }),
+      tx({ date: "2026-12-04", amount_cents: -100000, category_id: "cat-income" }),
+      tx({ date: "2026-12-05", amount_cents: 5000, category_id: "cat-transfers" }),
+    ];
+    const all = spendingSeries(txs, CATS, range);
+    expect(all).toHaveLength(31);
+    expect(all[0]).toMatchObject({ spent: 3000, income: 0, count: 2 });
+    expect(all[3]).toMatchObject({ spent: 3000, income: 100000 });
+    const kroger = spendingSeries(txs, CATS, range, { merchant: "kroger" });
+    expect(kroger.reduce((s, p) => s + p.spent, 0)).toBe(4000);
+    expect(kroger.reduce((s, p) => s + p.income, 0)).toBe(0);
+    const dining = spendingSeries(txs, CATS, range, { categoryId: "cat-dining" });
+    expect(dining.reduce((s, p) => s + p.spent, 0)).toBe(2000);
+
+    const avg = spendingAverages(all, range, "2026-12-10");
+    expect(avg.days).toBe(10);
+    expect(avg.spent).toBe(6000);
+    expect(avg.perDay).toBe(600);
+    expect(avg.perWeek).toBe(4200);
+    expect(avg.perPurchase).toBe(2000);
+    expect(avg.savingsRate).toBeCloseTo(0.94);
+    expect(spendingAverages(all, range, "2027-02-01").days).toBe(31);
+  });
+});
