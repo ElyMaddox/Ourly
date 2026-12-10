@@ -1,7 +1,7 @@
 import { DEFAULT_URGENCY, URGENCY_LEVELS, type UrgencyInfo } from "./urgency";
 import { expandItems } from "./expand";
 import { addDays, startOfDay } from "./tz";
-import type { Item, ItemWithLinks } from "./types";
+import type { Item, ItemWithLinks, Occurrence, OccurrenceOverride } from "./types";
 
 export interface TodoNode<T extends Item = Item> {
   item: T;
@@ -115,4 +115,58 @@ export function todosForDay<T extends ItemWithLinks>(tasks: T[], now: Date, tz: 
       (a.item.urgency ?? DEFAULT_URGENCY) - (b.item.urgency ?? DEFAULT_URGENCY) ||
       at.get(a.item.id)! - at.get(b.item.id)!,
     );
+}
+
+/** When an open to-do was due: its due date, else the end of its time block. */
+function dueInstant(item: Item): number | null {
+  const at = item.due_at ?? item.end_at ?? item.start_at;
+  return at ? new Date(at).getTime() : null;
+}
+
+/**
+ * Open, one-off top-level to-dos whose due date (or time block) fell before
+ * `now`'s calendar day in `tz`, oldest first. Repeating to-dos never pile up
+ * here; each day's occurrence simply comes and goes.
+ */
+export function overdueTodos<T extends Item>(tasks: T[], now: Date, tz: string): TodoNode<T>[] {
+  const cutoff = startOfDay(now, tz).getTime();
+  return buildTree(tasks.filter((t) => t.is_task))
+    .filter((n) => {
+      const at = dueInstant(n.item);
+      return !n.item.completed_at && !n.item.rrule && at !== null && at < cutoff;
+    })
+    .sort((a, b) => dueInstant(a.item)! - dueInstant(b.item)!);
+}
+
+/**
+ * The occurrence of a repeating to-do that the list should show and check
+ * off: the first one from `now`'s calendar day onward that isn't done yet
+ * (today's if still open, else the next). Null for one-off items, or when
+ * nothing is left within `horizonDays`.
+ */
+export function nextOpenOccurrence(
+  item: ItemWithLinks,
+  overrides: OccurrenceOverride[],
+  now: Date,
+  tz: string,
+  horizonDays = 400,
+): Occurrence | null {
+  if (!item.rrule) return null;
+  const start = startOfDay(now, tz);
+  const own = overrides.filter((o) => o.item_id === item.id);
+  const list = expandItems([item], own, { start, end: addDays(start, horizonDays, tz) });
+  return list.find((o) => !o.completedAt) ?? null;
+}
+
+/** Today's occurrence of a repeating to-do (done or not), or null. */
+export function occurrenceOnDay(
+  item: ItemWithLinks,
+  overrides: OccurrenceOverride[],
+  now: Date,
+  tz: string,
+): Occurrence | null {
+  if (!item.rrule) return null;
+  const start = startOfDay(now, tz);
+  const own = overrides.filter((o) => o.item_id === item.id);
+  return expandItems([item], own, { start, end: addDays(start, 1, tz) })[0] ?? null;
 }

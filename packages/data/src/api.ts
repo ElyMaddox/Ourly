@@ -185,6 +185,11 @@ export async function fetchItemsInRange(sb: OurlyClient, range: DateRange): Prom
   return { items: withLinks, overrides };
 }
 
+/** Per-occurrence edits (check-offs, moves) for the given repeating items. */
+export async function fetchOverrides(sb: OurlyClient, itemIds: string[]): Promise<OccurrenceOverride[]> {
+  return (await selectIn(itemIds, (c) => sb.from("item_occurrences").select("*").in("item_id", c))) as OccurrenceOverride[];
+}
+
 /** Every task (dated or not) for the to-do list. */
 export async function fetchTasks(sb: OurlyClient): Promise<ItemWithLinks[]> {
   const items = check(await sb.from("items").select("*").eq("is_task", true)) as Item[];

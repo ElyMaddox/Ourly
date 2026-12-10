@@ -8,6 +8,7 @@ import {
   type Item,
   type ItemType,
   type ItemWithLinks,
+  type OccurrenceOverride,
 } from "@ourly/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
@@ -121,6 +122,24 @@ export function useTodayTodos(tz: string, show?: (item: ItemWithLinks) => boolea
   }, [q.data, tz, show]);
   return { ...q, today };
 }
+
+/**
+ * Check-offs and other per-occurrence edits for the repeating tasks in the
+ * to-do list, so a row can show and tick off today's (or the next) occurrence
+ * instead of the whole series.
+ */
+export function useTaskOverrides() {
+  const sb = useClient();
+  const tasks = useQuery({ queryKey: keys.tasks, queryFn: () => api.fetchTasks(sb) });
+  const ids = useMemo(() => (tasks.data ?? []).filter((t) => t.rrule).map((t) => t.id).sort(), [tasks.data]);
+  const q = useQuery({
+    queryKey: [...keys.items, "task-overrides", ids.join(",")],
+    queryFn: () => api.fetchOverrides(sb, ids),
+    enabled: ids.length > 0,
+  });
+  return ids.length ? q.data ?? EMPTY_OVERRIDES : EMPTY_OVERRIDES;
+}
+const EMPTY_OVERRIDES: OccurrenceOverride[] = [];
 
 /**
  * Refetch item queries whenever anything changes in the database. One save
