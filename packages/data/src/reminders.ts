@@ -40,8 +40,9 @@ export async function setMyItemReminders(sb: OurlyClient, itemId: string, minute
 
 /** Copy the signed-in person's reminders from one item to another (series splits). */
 export async function copyMyReminders(sb: OurlyClient, fromItemId: string, toItemId: string): Promise<void> {
-  const minutes = await fetchMyItemReminders(sb, fromItemId);
-  if (minutes.length) await setMyItemReminders(sb, toItemId, minutes);
+  // Always replace, so the new item matches exactly (including "no reminders"
+  // over the automatic default the database gives new items).
+  await setMyItemReminders(sb, toItemId, await fetchMyItemReminders(sb, fromItemId));
 }
 
 export interface PushSubscriptionJson {
