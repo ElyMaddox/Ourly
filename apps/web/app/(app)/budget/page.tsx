@@ -6,15 +6,17 @@ import { AccountsView } from "@/components/budget/AccountsView";
 import { BudgetsView } from "@/components/budget/BudgetsView";
 import { LinkBankButton } from "@/components/budget/LinkBankButton";
 import { OverviewView } from "@/components/budget/OverviewView";
+import { PlanView } from "@/components/budget/PlanView";
 import type { BudgetCtx } from "@/components/budget/shared";
 import { SpendingView } from "@/components/budget/SpendingView";
 import { useAppData } from "@/lib/useAppData";
 
-type Tab = "overview" | "spending" | "budgets" | "accounts";
+type Tab = "overview" | "spending" | "budgets" | "plan" | "accounts";
 const TABS: { id: Tab; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "spending", label: "Spending" },
   { id: "budgets", label: "Budgets" },
+  { id: "plan", label: "Plan" },
   { id: "accounts", label: "Accounts" },
 ];
 const SCOPE_KEY = "ourly.budget.scope";
@@ -58,7 +60,8 @@ export default function BudgetPage() {
     };
   }, [data, me, scope.kind, family?.id, app.tz, app.weekStart, budgetsQ.data, app.people]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const noBanks = data && data.connections.length === 0 && scope.kind === "mine";
+  const noBanks = data && scope.kind === "mine" && tab !== "accounts" && tab !== "plan"
+    && data.connections.length === 0 && !data.accounts.some((a) => a.user_id === me && a.manual);
   const openSpending = (filter: { categoryId?: string; personId?: string; merchant?: string } = {}) => { setSpendingFilter(filter); setTab("spending"); };
 
   return (
@@ -94,7 +97,10 @@ export default function BudgetPage() {
                 Ourly uses Plaid to read balances and transactions. You sign in to your bank inside Plaid's window;
                 Ourly never sees your bank password. Your accounts stay private until you share them with a family.
               </p>
-              <div className="mt-4 flex justify-center"><LinkBankButton>Link a bank</LinkBankButton></div>
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                <LinkBankButton>Link a bank</LinkBankButton>
+                <button className="btn" onClick={() => setTab("accounts")}>Add a loan or account by hand</button>
+              </div>
             </div>
           )}
           {ctx && !noBanks && (
@@ -102,6 +108,7 @@ export default function BudgetPage() {
             : tab === "spending" ? <SpendingView key={`${scopeId}-${spendingFilter.categoryId ?? ""}-${spendingFilter.personId ?? ""}-${spendingFilter.merchant ?? ""}`} ctx={ctx} period={period} setPeriod={setPeriod}
                 initialCategory={spendingFilter.categoryId} initialPerson={spendingFilter.personId} initialMerchant={spendingFilter.merchant} />
             : tab === "budgets" ? <BudgetsView key={scopeId} ctx={ctx} />
+            : tab === "plan" ? <PlanView key={scopeId} ctx={ctx} openAccounts={() => setTab("accounts")} />
             : <AccountsView data={ctx.data} ctx={ctx} families={app.families} />
           )}
         </div>

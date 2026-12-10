@@ -4,7 +4,7 @@
  * Plaid goes through the app's server routes under /api/plaid, which hold the
  * Plaid secret and access tokens.
  */
-import { merchantKey, type AccountShare, type BankAccount, type BankConnection, type BankTransaction, type Budget, type BudgetCategory, type DayRange, type ShareLevel } from "@ourly/core";
+import { merchantKey, type AccountShare, type BankAccount, type BankConnection, type BankTransaction, type Budget, type BudgetCategory, type DayRange, type SavingsGoal, type ShareLevel } from "@ourly/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { OurlyClient } from "./api";
 import { useClient } from "./hooks";
@@ -20,6 +20,8 @@ export const budgetKeys = {
   transactions: (r: DayRange) => ["budget", "transactions", r.start, r.end] as const,
   snapshots: (since: string) => ["budget", "snapshots", since] as const,
   budgets: ["budget", "limits"] as const,
+  goals: ["budget", "goals"] as const,
+  payments: (accountId: string) => ["budget", "payments", accountId] as const,
 };
 
 export interface BankData {
@@ -48,6 +50,7 @@ export async function fetchBankData(sb: OurlyClient): Promise<BankData> {
       current_cents: num(x.current_cents),
       available_cents: num(x.available_cents),
       limit_cents: num(x.limit_cents),
+      apr: num(x.apr),
     })),
   };
 }
@@ -150,6 +153,101 @@ export async function createCategory(sb: OurlyClient, draft: { name: string; col
   return check(await sb.from("budget_categories").insert({ ...draft, kind: "expense" }).select().single()) as BudgetCategory;
 }
 
+// ---------------------------------------------------------------------------
+// Manual accounts (not linked through Plaid), e.g. a loan from family
+// ---------------------------------------------------------------------------
+export type ManualAccountKind = "loan" | "savings" | "asset";
+
+export interface ManualAccountDraft {
+  kind: ManualAccountKind;
+  name: string;
+  lender?: string | null;
+  balanceCents: number;
+  apr?: number | null;
+}
+
+const KIND_TO_TYPE: Record<ManualAccountKind, { type: string; subtype: string | null }> = {
+  loan: { type: "loan", subtype: "personal" },
+  savings: { type: "depository", subtype: "savings" },
+  asset: { type: "other", subtype: null },
+};
+
+export async function createManualAccount(sb: OurlyClient, me: string, d: ManualAccountDraft): Promise<BankAccount> {
+  const row = check(await sb.from("bank_accounts").insert({
+    user_id: me,
+    manual: true,
+    name: d.name,
+    ...KIND_TO_TYPE[d.kind],
+    lender: d.lender || null,
+    current_cents: d.balanceCents,
+    apr: d.apr ?? null,
+    balances_at: new Date().toISOString(),
+  }).select().single()) as BankAccount;
+  return numify(row, "current_cents");
+}
+
+export async function updateManualAccount(
+  sb: OurlyClient,
+  id: string,
+  changes: { name?: string; lender?: string | null; current_cents?: number; apr?: number | null },
+) {
+  const patch = { ...changes, ...(changes.current_cents != null ? { balances_at: new Date().toISOString() } : {}) };
+  check(await sb.from("bank_accounts").update(patch).eq("id", id));
+}
+
+export async function deleteManualAccount(sb: OurlyClient, id: string) {
+  check(await sb.from("bank_accounts").delete().eq("id", id).eq("manual", true));
+}
+
+export interface AccountPayment {
+  id: string;
+  account_id: string;
+  user_id: string;
+  date: string;
+  amount_cents: number;
+  note: string | null;
+}
+
+export async function fetchPayments(sb: OurlyClient, accountId: string): Promise<AccountPayment[]> {
+  const rows = check(await sb.from("account_payments").select("id, account_id, user_id, date, amount_cents, note")
+    .eq("account_id", accountId).order("date", { ascending: false }).order("created_at", { ascending: false })) as AccountPayment[];
+  return rows.map((r) => numify(r, "amount_cents"));
+}
+
+/** Record a payment (loan) or deposit (savings); the balance updates in the database. */
+export async function recordPayment(sb: OurlyClient, p: { accountId: string; date: string; amountCents: number; note?: string | null }) {
+  check(await sb.from("account_payments").insert({
+    account_id: p.accountId, date: p.date, amount_cents: p.amountCents, note: p.note || null,
+  }));
+}
+
+/** Delete a payment; its amount goes back on the balance. */
+export async function deletePayment(sb: OurlyClient, id: string) {
+  check(await sb.from("account_payments").delete().eq("id", id));
+}
+
+// ---------------------------------------------------------------------------
+// Savings and payoff goals
+// ---------------------------------------------------------------------------
+export async function fetchGoals(sb: OurlyClient): Promise<SavingsGoal[]> {
+  const rows = check(await sb.from("savings_goals")
+    .select("id, user_id, family_id, name, kind, account_id, target_cents, start_cents, saved_cents, monthly_cents, target_date")
+    .order("created_at")) as SavingsGoal[];
+  return rows.map((g) => numify(g, "target_cents", "start_cents", "saved_cents", "monthly_cents"));
+}
+
+export type GoalDraft = Omit<SavingsGoal, "id">;
+
+export async function saveGoal(sb: OurlyClient, goal: GoalDraft & { id?: string }) {
+  const { id, ...row } = goal;
+  if (id) check(await sb.from("savings_goals").update(row).eq("id", id));
+  else check(await sb.from("savings_goals").insert(row));
+}
+
+export async function deleteGoal(sb: OurlyClient, id: string) {
+  check(await sb.from("savings_goals").delete().eq("id", id));
+}
+
 let plaidBase = "";
 /** The iPhone app calls this once with the website's URL; the web leaves it empty (same origin). */
 export function setPlaidBaseUrl(url: string) {
@@ -215,6 +313,20 @@ export function useSnapshots(since: string) {
 export function useBudgets() {
   const sb = useClient();
   return useQuery({ queryKey: budgetKeys.budgets, queryFn: () => fetchBudgets(sb) });
+}
+
+export function useGoals() {
+  const sb = useClient();
+  return useQuery({ queryKey: budgetKeys.goals, queryFn: () => fetchGoals(sb) });
+}
+
+export function usePayments(accountId: string | null) {
+  const sb = useClient();
+  return useQuery({
+    queryKey: budgetKeys.payments(accountId ?? ""),
+    queryFn: () => fetchPayments(sb, accountId!),
+    enabled: !!accountId,
+  });
 }
 
 /** A mutation that refreshes budget data when it settles. */

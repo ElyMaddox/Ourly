@@ -24,9 +24,9 @@ export interface BankConnection {
 
 export interface BankAccount {
   id: UUID;
-  connection_id: UUID;
+  connection_id: UUID | null;
   user_id: UUID;
-  plaid_account_id: string;
+  plaid_account_id: string | null;
   name: string;
   official_name: string | null;
   mask: string | null;
@@ -40,6 +40,12 @@ export interface BankAccount {
   display_name: string | null;
   hidden: boolean;
   balances_at: string | null;
+  /** Entered by hand (e.g. a loan from family), not linked through Plaid. */
+  manual?: boolean;
+  /** Interest rate, percent per year (manual accounts). */
+  apr?: number | null;
+  /** Who the money is owed to or held by (manual accounts). */
+  lender?: string | null;
 }
 
 /** Dollars (as Plaid sends them) to whole cents. null stays null. */
@@ -662,5 +668,86 @@ export function spendingAverages(points: SeriesPoint[], range: DayRange, today: 
     incomePerMonth: days ? Math.round((income / days) * 30.44) : 0,
     perPurchase: count ? Math.round(spent / count) : 0,
     savingsRate: income > 0 ? (income - spent) / income : null,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Savings and payoff goals
+// ---------------------------------------------------------------------------
+export type GoalKind = "save" | "payoff";
+
+export interface SavingsGoal {
+  id: UUID;
+  user_id: UUID | null;
+  family_id: UUID | null;
+  name: string;
+  kind: GoalKind;
+  account_id: UUID | null;
+  target_cents: number;
+  /** Payoff: owed when the goal started. */
+  start_cents: number | null;
+  /** Save goals with no account: put aside so far (by hand). Payoff goals with no account: paid so far. */
+  saved_cents: number;
+  monthly_cents: number | null;
+  target_date: string | null;
+}
+
+export interface GoalProgress {
+  /** Saved, or paid off. */
+  done: number;
+  target: number;
+  remaining: number;
+  ratio: number;
+  /** First day of the month it's reached at the planned monthly amount; null without a plan. */
+  finishMonth: string | null;
+  /** Per month to reach it by target_date; null without a date. */
+  neededMonthly: number | null;
+  /** Planned monthly ≥ needed monthly; null if either is missing. */
+  onTrack: boolean | null;
+}
+
+/** Whole months from today's month to the target date's month (at least 1). */
+export function monthsUntil(today: string, date: string): number {
+  const m = (k: string) => Number(k.slice(0, 4)) * 12 + Number(k.slice(5, 7)) - 1;
+  return Math.max(1, m(date) - m(today));
+}
+
+/**
+ * Months to pay off a balance at a monthly payment with interest compounding
+ * monthly. Infinity if the payment doesn't cover the interest.
+ */
+export function monthsToPayoff(balanceCents: number, aprPercent: number, monthlyCents: number): number {
+  if (balanceCents <= 0) return 0;
+  if (monthlyCents <= 0) return Infinity;
+  const r = aprPercent / 100 / 12;
+  if (r <= 0) return Math.ceil(balanceCents / monthlyCents);
+  const x = 1 - (r * balanceCents) / monthlyCents;
+  if (x <= 0) return Infinity;
+  return Math.ceil(-Math.log(x) / Math.log(1 + r) - 1e-9);
+}
+
+export function goalProgress(goal: SavingsGoal, account: BankAccount | undefined, today: string): GoalProgress {
+  let done: number, target: number;
+  if (goal.kind === "payoff") {
+    target = goal.start_cents ?? goal.target_cents;
+    const owed = account?.current_cents ?? Math.max(0, target - goal.saved_cents);
+    done = Math.max(0, target - owed);
+  } else {
+    target = goal.target_cents;
+    done = Math.max(0, account ? account.current_cents ?? 0 : goal.saved_cents);
+  }
+  const remaining = Math.max(0, target - done);
+  const monthly = goal.monthly_cents ?? 0;
+  const apr = goal.kind === "payoff" ? account?.apr ?? 0 : 0;
+  const months = monthsToPayoff(remaining, apr, monthly);
+  const finishMonth = remaining === 0 ? `${today.slice(0, 8)}01`
+    : Number.isFinite(months) ? shiftMonth(today, months) : null;
+  const neededMonthly = goal.target_date && remaining > 0 ? Math.ceil(remaining / monthsUntil(today, goal.target_date)) : goal.target_date ? 0 : null;
+  return {
+    done, target, remaining,
+    ratio: target > 0 ? Math.min(1, done / target) : 0,
+    finishMonth,
+    neededMonthly,
+    onTrack: neededMonthly != null && goal.monthly_cents != null ? monthly >= neededMonthly : null,
   };
 }
