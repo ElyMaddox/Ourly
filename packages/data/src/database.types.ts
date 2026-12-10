@@ -5,6 +5,102 @@ export type Database = {
   __InternalSupabase: { PostgrestVersion: "17.1" };
   public: {
     Tables: {
+      bank_accounts: {
+        Row: {
+          available_cents: number | null;
+          balances_at: string | null;
+          connection_id: string;
+          created_at: string;
+          currency: string;
+          current_cents: number | null;
+          display_name: string | null;
+          hidden: boolean;
+          id: string;
+          limit_cents: number | null;
+          mask: string | null;
+          name: string;
+          official_name: string | null;
+          plaid_account_id: string;
+          subtype: string | null;
+          type: string;
+          user_id: string;
+        };
+        Insert: {
+          available_cents?: number | null;
+          balances_at?: string | null;
+          connection_id: string;
+          created_at?: string;
+          currency?: string;
+          current_cents?: number | null;
+          display_name?: string | null;
+          hidden?: boolean;
+          id?: string;
+          limit_cents?: number | null;
+          mask?: string | null;
+          name: string;
+          official_name?: string | null;
+          plaid_account_id: string;
+          subtype?: string | null;
+          type: string;
+          user_id: string;
+        };
+        Update: {
+          available_cents?: number | null;
+          balances_at?: string | null;
+          connection_id?: string;
+          created_at?: string;
+          currency?: string;
+          current_cents?: number | null;
+          display_name?: string | null;
+          hidden?: boolean;
+          id?: string;
+          limit_cents?: number | null;
+          mask?: string | null;
+          name?: string;
+          official_name?: string | null;
+          plaid_account_id?: string;
+          subtype?: string | null;
+          type?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      bank_connections: {
+        Row: {
+          created_at: string;
+          error_code: string | null;
+          id: string;
+          institution_id: string | null;
+          institution_name: string;
+          last_synced_at: string | null;
+          plaid_item_id: string;
+          status: string;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          error_code?: string | null;
+          id?: string;
+          institution_id?: string | null;
+          institution_name?: string;
+          last_synced_at?: string | null;
+          plaid_item_id: string;
+          status?: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          error_code?: string | null;
+          id?: string;
+          institution_id?: string | null;
+          institution_name?: string;
+          last_synced_at?: string | null;
+          plaid_item_id?: string;
+          status?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       calendars: {
         Row: {
           created_at: string;
@@ -293,6 +389,27 @@ export type Database = {
           type_id?: string | null;
           updated_at?: string;
           urgency?: number | null;
+        };
+        Relationships: [];
+      };
+      plaid_tokens: {
+        Row: {
+          access_token: string;
+          connection_id: string;
+          transactions_cursor: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          access_token: string;
+          connection_id: string;
+          transactions_cursor?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          access_token?: string;
+          connection_id?: string;
+          transactions_cursor?: string | null;
+          updated_at?: string;
         };
         Relationships: [];
       };
