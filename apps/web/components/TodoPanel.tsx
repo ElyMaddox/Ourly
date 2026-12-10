@@ -14,6 +14,7 @@ import {
   nextOpenOccurrence,
   occurrenceOnDay,
   overdueTodos,
+  parseQuickAdd,
   progressAt,
   shownProgress,
   urgencyInfo,
@@ -93,12 +94,22 @@ export function TodoPanel({ app, onEdit, show }: {
   }
 
   const [adding, setAdding] = useState(false);
+  // "Call vet tomorrow 3pm" sets a due date; show it before saving so it never surprises.
+  const quickDue = useMemo(() => {
+    const p = parseQuickAdd(title, new Date(), app.tz);
+    return p.due ? p : null;
+  }, [title, app.tz]);
   async function quickAdd(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim() || !app.personalCalendar || adding) return;
     setAdding(true);
     try {
-      await createItem(sb, { title: title.trim(), is_task: true, urgency, time_zone: app.tz }, [app.personalCalendar.id]);
+      const parsed = parseQuickAdd(title, new Date(), app.tz);
+      await createItem(
+        sb,
+        { title: parsed.title, is_task: true, urgency, time_zone: app.tz, due_at: parsed.due?.toISOString() ?? null, all_day: parsed.allDay },
+        [app.personalCalendar.id],
+      );
       setTitle("");
       await refresh();
     } catch (err) {
@@ -180,7 +191,7 @@ export function TodoPanel({ app, onEdit, show }: {
   return (
     <div className={`flex h-full flex-col ${move ? "cursor-grabbing select-none" : ""}`}>
       <form onSubmit={quickAdd} className="flex items-center gap-2 border-b border-line p-2">
-        <input className="input min-w-0 flex-1" placeholder="Add a to-do…" aria-label="New to-do" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <input className="input min-w-0 flex-1" placeholder="Add a to-do…" title="End with a day or time to set a due date, e.g. “tomorrow 3pm”" aria-label="New to-do" value={title} onChange={(e) => setTitle(e.target.value)} />
         <div className="flex gap-1">
           {URGENCY_LEVELS.map((u) => (
             <button type="button" key={u.level} title={u.label} aria-label={`Urgency: ${u.label}`} onClick={() => setNewUrgency(u.level)}
@@ -191,6 +202,11 @@ export function TodoPanel({ app, onEdit, show }: {
         <button className="btn-primary px-2.5" disabled={adding}>Add</button>
       </form>
 
+      {quickDue && (
+        <p className="border-b border-line bg-accent-soft/50 px-3 py-1 text-xs text-accent" aria-live="polite">
+          Due {formatDate(quickDue.due!, app.tz, { weekday: "short", month: "short", day: "numeric" })}{quickDue.allDay ? "" : ` ${formatTime(quickDue.due!, app.tz)}`}
+        </p>
+      )}
       <div className="flex items-center gap-1 border-b border-line px-2 py-1.5 text-sm" role="tablist">
         {(["all", "today"] as const).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => pickTab(t)}
