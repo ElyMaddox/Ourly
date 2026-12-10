@@ -184,3 +184,309 @@ export function connectionStatusFor(errorCode: string | null | undefined): Conne
   if (!errorCode) return "ok";
   return LOGIN_ERRORS.has(errorCode) ? "needs_login" : "error";
 }
+
+// ---------------------------------------------------------------------------
+// Categories
+// ---------------------------------------------------------------------------
+export type CategoryKind = "expense" | "income" | "transfer";
+
+export interface BudgetCategory {
+  id: UUID;
+  /** Set for built-in categories only. */
+  key: string | null;
+  name: string;
+  color: string;
+  kind: CategoryKind;
+  position: number;
+  owner_id: UUID | null;
+}
+
+export type BuiltinCategoryKey =
+  | "groceries" | "dining" | "housing" | "utilities" | "transport" | "shopping" | "health"
+  | "entertainment" | "travel" | "kids" | "subscriptions" | "gifts" | "other" | "income" | "transfers";
+
+/**
+ * Ourly's built-in category for a Plaid personal_finance_category.
+ * The detailed code is checked first, then the primary one.
+ */
+export function categoryKeyForPlaid(primary: string | null | undefined, detailed: string | null | undefined): BuiltinCategoryKey {
+  const d = detailed ?? "";
+  const p = primary ?? "";
+  const DETAILED: Record<string, BuiltinCategoryKey> = {
+    FOOD_AND_DRINK_GROCERIES: "groceries",
+    RENT_AND_UTILITIES_RENT: "housing",
+    LOAN_PAYMENTS_MORTGAGE_PAYMENT: "housing",
+    LOAN_PAYMENTS_CREDIT_CARD_PAYMENT: "transfers",
+    ENTERTAINMENT_TV_AND_MOVIES: "subscriptions",
+    ENTERTAINMENT_MUSIC_AND_AUDIO: "subscriptions",
+    GENERAL_SERVICES_CHILDCARE: "kids",
+    GENERAL_SERVICES_EDUCATION: "kids",
+    GENERAL_MERCHANDISE_GIFTS_AND_NOVELTIES: "gifts",
+    GOVERNMENT_AND_NON_PROFIT_DONATIONS: "gifts",
+  };
+  if (DETAILED[d]) return DETAILED[d]!;
+  const PRIMARY: Record<string, BuiltinCategoryKey> = {
+    INCOME: "income",
+    TRANSFER_IN: "transfers",
+    TRANSFER_OUT: "transfers",
+    FOOD_AND_DRINK: "dining",
+    RENT_AND_UTILITIES: "utilities",
+    HOME_IMPROVEMENT: "housing",
+    TRANSPORTATION: "transport",
+    TRAVEL: "travel",
+    GENERAL_MERCHANDISE: "shopping",
+    MEDICAL: "health",
+    PERSONAL_CARE: "health",
+    ENTERTAINMENT: "entertainment",
+  };
+  return PRIMARY[p] ?? "other";
+}
+
+/** Rule matching is on the merchant (or the bank's name when there is no merchant), ignoring case and spacing. */
+export function merchantKey(tx: { merchant_name: string | null; name: string }): string {
+  return (tx.merchant_name || tx.name).trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+// ---------------------------------------------------------------------------
+// Transactions and spending
+// ---------------------------------------------------------------------------
+export interface BankTransaction {
+  id: UUID;
+  account_id: UUID;
+  user_id: UUID;
+  plaid_transaction_id: string;
+  /** YYYY-MM-DD, the bank's posting date. */
+  date: string;
+  authorized_date: string | null;
+  /** Plaid's sign: positive = money out, negative = money in. */
+  amount_cents: number;
+  currency: string;
+  name: string;
+  merchant_name: string | null;
+  logo_url: string | null;
+  pfc_primary: string | null;
+  pfc_detailed: string | null;
+  category_id: UUID | null;
+  category_by_user: boolean;
+  pending: boolean;
+  hidden: boolean;
+  note: string | null;
+}
+
+/** Inclusive date range as YYYY-MM-DD strings. */
+export interface DayRange {
+  start: string;
+  end: string;
+}
+
+export type PeriodKind = "this_month" | "last_month" | "this_week" | "this_year" | "last_30";
+
+export const PERIOD_LABELS: Record<PeriodKind, string> = {
+  this_month: "This month",
+  last_month: "Last month",
+  this_week: "This week",
+  last_30: "Last 30 days",
+  this_year: "This year",
+};
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const ymd = (y: number, m: number, d: number) => `${y}-${pad(m)}-${pad(d)}`;
+
+/** Shift a YYYY-MM-DD date by whole days. */
+export function addDaysToKey(key: string, days: number): string {
+  const [y, m, d] = key.split("-").map(Number) as [number, number, number];
+  const t = new Date(Date.UTC(y, m - 1, d + days));
+  return ymd(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate());
+}
+
+/** The month containing `key` (YYYY-MM-DD). */
+export function monthRange(key: string): DayRange {
+  const [y, m] = key.split("-").map(Number) as [number, number];
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { start: ymd(y, m, 1), end: ymd(y, m, last) };
+}
+
+/** First day of the month `delta` months from the one containing `key`. */
+export function shiftMonth(key: string, delta: number): string {
+  const [y, m] = key.split("-").map(Number) as [number, number];
+  const t = new Date(Date.UTC(y, m - 1 + delta, 1));
+  return ymd(t.getUTCFullYear(), t.getUTCMonth() + 1, 1);
+}
+
+/** "December 2026" for any day in that month. */
+export function monthLabel(key: string): string {
+  const [y, m] = key.split("-").map(Number) as [number, number];
+  return new Date(Date.UTC(y, m - 1, 15)).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+}
+
+/** The range for a period, given today's date key in the person's time zone. */
+export function periodRange(kind: PeriodKind, today: string, weekStart = 0): DayRange {
+  switch (kind) {
+    case "this_month": return monthRange(today);
+    case "last_month": return monthRange(shiftMonth(today, -1));
+    case "this_year": return { start: `${today.slice(0, 4)}-01-01`, end: `${today.slice(0, 4)}-12-31` };
+    case "last_30": return { start: addDaysToKey(today, -29), end: today };
+    case "this_week": {
+      const [y, m, d] = today.split("-").map(Number) as [number, number, number];
+      const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+      const start = addDaysToKey(today, -((dow - weekStart + 7) % 7));
+      return { start, end: addDaysToKey(start, 6) };
+    }
+  }
+}
+
+export function inRange(date: string, r: DayRange): boolean {
+  return date >= r.start && date <= r.end;
+}
+
+/** The category a transaction counts under: its own, else Other. */
+export function categoryOf(tx: BankTransaction, byId: Map<UUID, BudgetCategory>, fallback: BudgetCategory | undefined): BudgetCategory | undefined {
+  return (tx.category_id ? byId.get(tx.category_id) : undefined) ?? fallback;
+}
+
+export interface CategoryTotal {
+  category: BudgetCategory;
+  cents: number;
+  count: number;
+}
+
+export interface SpendingSummary {
+  /** Spending: expense categories, money out minus refunds. */
+  spent: number;
+  /** Money in under income categories (positive). */
+  income: number;
+  byCategory: CategoryTotal[];
+  count: number;
+}
+
+/**
+ * Spending and income for the transactions in a range. Hidden transactions
+ * and transfers (including credit card payments) are left out.
+ */
+export function summarizeSpending(txs: BankTransaction[], categories: BudgetCategory[], range: DayRange): SpendingSummary {
+  const byId = new Map(categories.map((c) => [c.id, c]));
+  const other = categories.find((c) => c.key === "other");
+  const totals = new Map<UUID, CategoryTotal>();
+  let spent = 0, income = 0, count = 0;
+  for (const tx of txs) {
+    if (tx.hidden || !inRange(tx.date, range)) continue;
+    const cat = categoryOf(tx, byId, other);
+    if (!cat || cat.kind === "transfer") continue;
+    count++;
+    if (cat.kind === "income") { income -= tx.amount_cents; continue; }
+    spent += tx.amount_cents;
+    const t = totals.get(cat.id) ?? { category: cat, cents: 0, count: 0 };
+    t.cents += tx.amount_cents;
+    t.count++;
+    totals.set(cat.id, t);
+  }
+  const byCategory = [...totals.values()].sort((a, b) => b.cents - a.cents || a.category.position - b.category.position);
+  return { spent, income, byCategory, count };
+}
+
+/** Spending per day across a range (for a daily bar or cumulative line). */
+export function dailySpending(txs: BankTransaction[], categories: BudgetCategory[], range: DayRange): { day: string; cents: number }[] {
+  const byId = new Map(categories.map((c) => [c.id, c]));
+  const other = categories.find((c) => c.key === "other");
+  const days = new Map<string, number>();
+  for (let d = range.start; d <= range.end; d = addDaysToKey(d, 1)) days.set(d, 0);
+  for (const tx of txs) {
+    if (tx.hidden || !days.has(tx.date)) continue;
+    if (categoryOf(tx, byId, other)?.kind !== "expense") continue;
+    days.set(tx.date, days.get(tx.date)! + tx.amount_cents);
+  }
+  return [...days].map(([day, cents]) => ({ day, cents }));
+}
+
+// ---------------------------------------------------------------------------
+// Limits
+// ---------------------------------------------------------------------------
+export interface Budget {
+  id: UUID;
+  user_id: UUID | null;
+  family_id: UUID | null;
+  /** null = overall limit. */
+  category_id: UUID | null;
+  amount_cents: number;
+}
+
+export type LimitState = "ok" | "warn" | "over";
+
+export interface LimitProgress {
+  spent: number;
+  limit: number;
+  /** Spent / limit, 0..∞. */
+  ratio: number;
+  remaining: number;
+  state: LimitState;
+}
+
+/** Green under 80%, amber 80–100%, red over. */
+export function limitProgress(spent: number, limit: number): LimitProgress {
+  const ratio = limit > 0 ? Math.max(0, spent) / limit : 0;
+  return { spent, limit, ratio, remaining: limit - spent, state: ratio > 1 ? "over" : ratio >= 0.8 ? "warn" : "ok" };
+}
+
+/**
+ * How far through the month `today` is (0..1), to compare against spending
+ * ("67% spent, 50% of the month gone"). 1 for a month that is over.
+ */
+export function monthElapsed(month: DayRange, today: string): number {
+  if (today > month.end) return 1;
+  if (today < month.start) return 0;
+  const total = Number(month.end.slice(8));
+  return Number(today.slice(8)) / total;
+}
+
+// ---------------------------------------------------------------------------
+// Sharing and scope
+// ---------------------------------------------------------------------------
+export type ShareLevel = "full" | "balance";
+
+export interface AccountShare {
+  account_id: UUID;
+  family_id: UUID;
+  level: ShareLevel;
+}
+
+/** Which accounts a view uses: "mine" = my own accounts; a family id = accounts shared with it. */
+export type BudgetScope = { kind: "mine" } | { kind: "family"; familyId: UUID };
+
+export function scopeAccounts(
+  scope: BudgetScope,
+  accounts: BankAccount[],
+  shares: AccountShare[],
+  me: UUID,
+): { balances: BankAccount[]; spendingIds: Set<UUID> } {
+  if (scope.kind === "mine") {
+    const mine = accounts.filter((a) => a.user_id === me);
+    return { balances: mine, spendingIds: new Set(mine.map((a) => a.id)) };
+  }
+  const here = shares.filter((s) => s.family_id === scope.familyId);
+  const ids = new Set(here.map((s) => s.account_id));
+  return {
+    balances: accounts.filter((a) => ids.has(a.id)),
+    spendingIds: new Set(here.filter((s) => s.level === "full").map((s) => s.account_id)),
+  };
+}
+
+/** Net worth per day from balance snapshots (accounts missing a day carry their last balance forward). */
+export function netWorthSeries(
+  snapshots: { account_id: UUID; day: string; current_cents: number | null }[],
+  accounts: BankAccount[],
+): { day: string; cents: number }[] {
+  const typeOf = new Map(accounts.filter((a) => !a.hidden).map((a) => [a.id, a.type]));
+  const days = [...new Set(snapshots.map((s) => s.day))].sort();
+  const byDay = new Map<string, Map<UUID, number>>();
+  for (const s of snapshots) {
+    if (!typeOf.has(s.account_id) || s.current_cents == null) continue;
+    (byDay.get(s.day) ?? byDay.set(s.day, new Map()).get(s.day)!).set(s.account_id, s.current_cents);
+  }
+  const last = new Map<UUID, number>();
+  return days.map((day) => {
+    for (const [id, c] of byDay.get(day) ?? []) last.set(id, c);
+    let cents = 0;
+    for (const [id, c] of last) cents += isLiability(typeOf.get(id)!) ? -c : c;
+    return { day, cents };
+  });
+}
