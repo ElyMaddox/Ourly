@@ -285,13 +285,17 @@ export interface DayRange {
   end: string;
 }
 
-export type PeriodKind = "this_month" | "last_month" | "this_week" | "this_year" | "last_30";
+export type PeriodKind =
+  | "this_month" | "last_month" | "this_week" | "this_year" | "last_30" | "last_90" | "this_quarter" | "last_quarter";
 
 export const PERIOD_LABELS: Record<PeriodKind, string> = {
   this_month: "This month",
   last_month: "Last month",
   this_week: "This week",
   last_30: "Last 30 days",
+  last_90: "Last 90 days",
+  this_quarter: "This quarter",
+  last_quarter: "Last quarter",
   this_year: "This year",
 };
 
@@ -332,6 +336,14 @@ export function periodRange(kind: PeriodKind, today: string, weekStart = 0): Day
     case "last_month": return monthRange(shiftMonth(today, -1));
     case "this_year": return { start: `${today.slice(0, 4)}-01-01`, end: `${today.slice(0, 4)}-12-31` };
     case "last_30": return { start: addDaysToKey(today, -29), end: today };
+    case "last_90": return { start: addDaysToKey(today, -89), end: today };
+    case "this_quarter":
+    case "last_quarter": {
+      // Calendar quarters: Jan–Mar, Apr–Jun, Jul–Sep, Oct–Dec.
+      const m = Number(today.slice(5, 7));
+      const first = shiftMonth(`${today.slice(0, 5)}${pad(m - ((m - 1) % 3))}-01`, kind === "last_quarter" ? -3 : 0);
+      return { start: first, end: monthRange(shiftMonth(first, 2)).end };
+    }
     case "this_week": {
       const [y, m, d] = today.split("-").map(Number) as [number, number, number];
       const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();

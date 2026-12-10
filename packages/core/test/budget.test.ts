@@ -171,6 +171,11 @@ describe("periods", () => {
     expect(periodRange("this_week", "2026-12-10", 1)).toEqual({ start: "2026-12-07", end: "2026-12-13" });
     expect(periodRange("last_30", "2026-12-10")).toEqual({ start: "2026-11-11", end: "2026-12-10" });
     expect(periodRange("this_year", "2026-12-10")).toEqual({ start: "2026-01-01", end: "2026-12-31" });
+    expect(periodRange("last_90", "2026-12-10")).toEqual({ start: "2026-09-12", end: "2026-12-10" });
+    expect(periodRange("this_quarter", "2026-12-10")).toEqual({ start: "2026-10-01", end: "2026-12-31" });
+    expect(periodRange("this_quarter", "2026-04-01")).toEqual({ start: "2026-04-01", end: "2026-06-30" });
+    expect(periodRange("last_quarter", "2026-12-10")).toEqual({ start: "2026-07-01", end: "2026-09-30" });
+    expect(periodRange("last_quarter", "2026-02-15")).toEqual({ start: "2025-10-01", end: "2025-12-31" });
     expect(addDaysToKey("2026-12-31", 1)).toBe("2027-01-01");
     expect(shiftMonth("2026-12-31", 2)).toBe("2027-02-01");
     expect(monthLabel("2026-12-10")).toBe("December 2026");
