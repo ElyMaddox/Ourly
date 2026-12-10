@@ -3,9 +3,11 @@
 Expo (SDK 58) app that shares `@ourly/core`, `@ourly/data` and `@ourly/theme` with the website.
 Same Supabase project, same accounts, same data.
 
-**Tabs:** Today (today's schedule + what's due), Calendar (month grid + day agenda), To-dos
-(by urgency, with progress fill), Settings (name, week start, theme, sign out).
-Tap anything to edit it; press and hold a to-do for quick progress/urgency/delete.
+**Tabs:** Today (overdue, today's schedule, what's due), Calendar (month grid + day agenda),
+To-dos (by urgency, with progress fill), Shopping (the family list, grouped by aisle, live),
+Settings (name, week start, theme, sign out).
+Tap anything to edit it; press and hold a to-do or shopping item for quick actions.
+Repeating to-dos tick off one day at a time, like on the website.
 Budget, GymView and family invites stay on the website for now (Settings links to them).
 
 **Widget:** "Due today" home-screen widget (small, medium, large, and lock screen), built in

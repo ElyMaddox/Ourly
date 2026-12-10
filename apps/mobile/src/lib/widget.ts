@@ -1,4 +1,4 @@
-import { widgetPayload, type ItemWithLinks } from "@ourly/core";
+import { widgetPayload, type ItemWithLinks, type OccurrenceOverride } from "@ourly/core";
 import type { ThemeColors } from "@ourly/theme";
 import { Platform } from "react-native";
 import { config } from "./config";
@@ -31,10 +31,16 @@ function getStorage(): Storage | null {
 let last = "";
 
 /** Hand the next week's "Due today" lists to the home-screen widget. */
-export function syncWidget(tasks: ItemWithLinks[], tz: string, colors: ThemeColors, dark: boolean) {
+export function syncWidget(
+  tasks: ItemWithLinks[],
+  overrides: OccurrenceOverride[],
+  tz: string,
+  colors: ThemeColors,
+  dark: boolean,
+) {
   const s = getStorage();
   if (!s) return;
-  const payload = widgetPayload(tasks, new Date(), tz);
+  const payload = widgetPayload(tasks, new Date(), tz, overrides);
   // The widget draws in the person's theme too.
   const theme = { bg: colors.bg, surface: colors.surface, ink: colors.ink, inkMuted: colors.inkMuted, accent: colors.accent, line: colors.line, dark };
   const json = JSON.stringify([payload.days, tz, theme]);

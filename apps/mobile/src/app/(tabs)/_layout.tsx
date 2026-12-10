@@ -22,6 +22,10 @@ export default function TabsLayout() {
         <NativeTabs.Trigger.Label>To-dos</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf={{ default: "checklist", selected: "checklist.checked" }} />
       </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="shopping">
+        <NativeTabs.Trigger.Label>Shopping</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf={{ default: "cart", selected: "cart.fill" }} />
+      </NativeTabs.Trigger>
       <NativeTabs.Trigger name="settings">
         <NativeTabs.Trigger.Label>Settings</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf={{ default: "gearshape", selected: "gearshape.fill" }} />

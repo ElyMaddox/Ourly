@@ -1,4 +1,4 @@
-import { fetchTasks, keys, useClient } from "@ourly/data";
+import { fetchTasks, keys, useClient, useTaskOverrides } from "@ourly/data";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { AppState } from "react-native";
@@ -11,14 +11,15 @@ export function useWidgetSync() {
   const sb = useClient();
   const { tz, me } = useAppData();
   const theme = useTheme();
+  const overrides = useTaskOverrides();
   const tasks = useQuery({ queryKey: keys.tasks, queryFn: () => fetchTasks(sb), enabled: !!me });
   useEffect(() => {
-    if (tasks.data && me) syncWidget(tasks.data, tz, theme.colors, theme.dark);
-  }, [tasks.data, tz, me, theme]);
+    if (tasks.data && me) syncWidget(tasks.data, overrides, tz, theme.colors, theme.dark);
+  }, [tasks.data, overrides, tz, me, theme]);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (s) => {
-      if (s === "background" && tasks.data && me) syncWidget(tasks.data, tz, theme.colors, theme.dark);
+      if (s === "background" && tasks.data && me) syncWidget(tasks.data, overrides, tz, theme.colors, theme.dark);
     });
     return () => sub.remove();
-  }, [tasks.data, tz, me, theme]);
+  }, [tasks.data, overrides, tz, me, theme]);
 }

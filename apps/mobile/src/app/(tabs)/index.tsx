@@ -1,4 +1,4 @@
-import { addDays, agendaForDay, formatDate, startOfDay } from "@ourly/core";
+import { addDays, agendaForDay, formatDate, overdueTodos, startOfDay } from "@ourly/core";
 import { useOccurrences, useTodayTodos } from "@ourly/data";
 import { useMemo, useState } from "react";
 import { View } from "react-native";
@@ -18,13 +18,18 @@ export default function Today() {
   const dayMs = day.getTime();
   const range = useMemo(() => ({ start: new Date(dayMs), end: addDays(new Date(dayMs), 1, app.tz) }), [dayMs, app.tz]);
   const occ = useOccurrences(range);
-  const { today, refetch, isFetching } = useTodayTodos(app.tz);
-  const actions = useTodoActions();
+  const { today, data: tasks, refetch, isFetching } = useTodayTodos(app.tz);
+  const actions = useTodoActions(app.tz, "today");
+  // Open one-off to-dos whose day has passed, shown above today's list.
+  const overdue = useMemo(() => overdueTodos(tasks ?? [], new Date(dayMs), app.tz), [tasks, dayMs, app.tz]);
   const [pulled, setPulled] = useState(false);
 
   // To-dos are listed below; the schedule shows events (and timed to-do blocks).
   const schedule = agendaForDay(occ.occurrences, day, app.tz).filter((o) => !(o.item.is_task && o.kind === "due"));
-  const open = today.filter((n) => !n.item.completed_at).length;
+  const open = today.filter((n) => {
+    const o = actions.occurrence(n.item);
+    return o ? !o.completedAt : !n.item.completed_at;
+  }).length;
 
   async function refresh() {
     setPulled(true);
@@ -56,6 +61,17 @@ export default function Today() {
           )}
         </Card>
       </View>
+
+      {overdue.length > 0 && (
+        <View>
+          <SectionLabel color="#dc2626">Overdue · {overdue.length}</SectionLabel>
+          <Card>
+            {overdue.map((n, i) => (
+              <TodoRow key={n.item.id} node={n} app={app} actions={actions} last={i === overdue.length - 1} />
+            ))}
+          </Card>
+        </View>
+      )}
 
       <View>
         <SectionLabel>Due today{open ? ` · ${open} open` : ""}</SectionLabel>

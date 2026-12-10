@@ -11,7 +11,7 @@ import { openEditor } from "@/lib/editor";
 export default function Todos() {
   const app = useAppData();
   const { groups, archived, isLoading, error, refetch, isFetching } = useTodos(app.archiveAfterDays);
-  const actions = useTodoActions();
+  const actions = useTodoActions(app.tz, "next");
   const [showArchive, setShowArchive] = useState(false);
   const [pulled, setPulled] = useState(false);
   const total = groups.reduce((n, g) => n + g.todos.filter((t) => !t.item.completed_at).length, 0);

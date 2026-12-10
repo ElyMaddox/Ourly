@@ -113,6 +113,7 @@ describe("widgetPayload", () => {
       ],
       now,
       TZ,
+      [],
       3,
     );
     expect(p.days.map((d) => d.date)).toEqual(["2026-12-10", "2026-12-11", "2026-12-12"]);
@@ -121,6 +122,18 @@ describe("widgetPayload", () => {
     ]);
     expect(p.days[1]!.todos.map((t) => [t.title, t.time])).toEqual([["Groceries", ""]]);
     expect(p.days[2]!.todos).toEqual([]);
+  });
+
+  it("marks a repeating to-do done only on the day it was ticked", () => {
+    const daily = item({ id: "d", is_task: true, title: "Meds", due_at: "2026-12-01T14:00:00Z", rrule: "FREQ=DAILY" });
+    const p = widgetPayload(
+      [daily],
+      now,
+      TZ,
+      [{ item_id: "d", original_start: "2026-12-10T14:00:00.000Z", cancelled: false, title: null, notes: null, start_at: null, end_at: null, completed_at: "2026-12-10T14:05:00Z" }],
+      2,
+    );
+    expect(p.days.map((d) => d.todos.map((t) => [t.done, t.time]))).toEqual([[[true, "9:00 AM"]], [[false, "9:00 AM"]]]);
   });
 });
 

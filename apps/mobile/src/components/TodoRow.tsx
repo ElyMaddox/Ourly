@@ -7,13 +7,17 @@ import {
   URGENCY_LEVELS,
   formatDate,
   formatTime,
+  nextOpenOccurrence,
+  occurrenceOnDay,
   shownProgress,
   urgencyInfo,
   type ItemWithLinks,
+  type Occurrence,
   type TodoNode,
   type UrgencyLevel,
 } from "@ourly/core";
-import { deleteItem, keys, setCompleted, setProgress, setUrgency, useClient } from "@ourly/data";
+import { deleteItem, keys, setCompleted, setProgress, setUrgency, useClient, useTaskOverrides, useTodos } from "@ourly/data";
+import { useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { SymbolView } from "expo-symbols";
 import { ActionSheetIOS, Alert, Pressable, View } from "react-native";
@@ -23,10 +27,25 @@ import { success, tap } from "@/lib/haptics";
 import { useColors } from "@/lib/theme";
 import { Checkbox, Divider, Text } from "./ui";
 
-/** Change a cached to-do right away, then save and refetch. */
-export function useTodoActions() {
+/**
+ * Change a cached to-do right away, then save and refetch.
+ * A repeating to-do shows (and ticks off) one occurrence: today's on "today"
+ * lists, otherwise the next one that isn't done, same as the website.
+ */
+export function useTodoActions(tz: string, which: "today" | "next") {
   const sb = useClient();
   const qc = useQueryClient();
+  const { data: tasks } = useTodos(3);
+  const overrides = useTaskOverrides();
+  const occurrences = useMemo(() => {
+    const map = new Map<string, Occurrence | null>();
+    const now = new Date();
+    for (const t of tasks ?? []) {
+      if (!t.rrule || t.parent_id) continue;
+      map.set(t.id, which === "today" ? occurrenceOnDay(t, overrides, now, tz) : nextOpenOccurrence(t, overrides, now, tz));
+    }
+    return map;
+  }, [tasks, overrides, which, tz]);
 
   async function optimistic(id: string, patch: Partial<ItemWithLinks>, save: () => Promise<unknown>) {
     await qc.cancelQueries({ queryKey: keys.tasks });
@@ -41,7 +60,17 @@ export function useTodoActions() {
   }
 
   return {
-    toggle(item: ItemWithLinks) {
+    occurrence(item: ItemWithLinks): Occurrence | null {
+      return occurrences.get(item.id) ?? null;
+    },
+    toggle(item: ItemWithLinks, occ?: Occurrence | null) {
+      if (occ) {
+        const done = !occ.completedAt;
+        if (done) success();
+        else tap();
+        void optimistic(item.id, {}, () => setCompleted(sb, item, done, occ.originalStart));
+        return;
+      }
       const done = !item.completed_at;
       if (done) success();
       else tap();
@@ -78,16 +107,10 @@ export function useTodoActions() {
 
 export type TodoActions = ReturnType<typeof useTodoActions>;
 
-function describeWhen(item: ItemWithLinks, tz: string): string | null {
+function describeWhen(item: ItemWithLinks, startAt: Date | null, dueAt: Date | null, tz: string): string | null {
   const day = (d: Date) => formatDate(d, tz, { weekday: "short", month: "short", day: "numeric" });
-  if (item.start_at) {
-    const d = new Date(item.start_at);
-    return `${day(d)}${item.all_day ? "" : ` ${formatTime(d, tz)}`}`;
-  }
-  if (item.due_at) {
-    const d = new Date(item.due_at);
-    return `Due ${day(d)}${item.all_day ? "" : ` ${formatTime(d, tz)}`}`;
-  }
+  if (startAt) return `${day(startAt)}${item.all_day ? "" : ` ${formatTime(startAt, tz)}`}`;
+  if (dueAt) return `Due ${day(dueAt)}${item.all_day ? "" : ` ${formatTime(dueAt, tz)}`}`;
   return null;
 }
 
@@ -134,12 +157,15 @@ export function TodoRow({
 }) {
   const c = useColors();
   const { item } = node;
-  const done = !!item.completed_at;
+  const occ = depth === 0 ? actions.occurrence(item) : null;
+  const done = occ ? !!occ.completedAt : !!item.completed_at;
   const fill = urgencyInfo(item.urgency).color;
-  const progress = shownProgress(item);
+  const progress = done ? 100 : shownProgress({ ...item, completed_at: null });
   const { color: typeColor, type, unknown } = app.colorFor(item.type_id);
-  const when = describeWhen(item, app.tz);
-  const overdue = !done && !!item.due_at && new Date(item.due_at).getTime() < Date.now();
+  const startAt = occ ? (occ.kind === "block" ? occ.start : null) : item.start_at ? new Date(item.start_at) : null;
+  const dueAt = occ ? (occ.kind === "due" ? occ.start : null) : item.due_at ? new Date(item.due_at) : null;
+  const when = describeWhen(item, startAt, dueAt, app.tz);
+  const overdue = !done && !!dueAt && dueAt.getTime() < Date.now();
   const shared = item.calendar_ids.some((id) => app.familyCalendarIds.has(id));
   const assignees = item.assignee_ids.map((id) => app.people.get(id)).filter((p) => !!p);
   const subDone = node.children.filter((ch) => ch.item.completed_at).length;
@@ -147,7 +173,7 @@ export function TodoRow({
   return (
     <>
       <Pressable
-        onPress={() => openEditor({ mode: "edit", item })}
+        onPress={() => openEditor({ mode: "edit", item, occurrence: occ ?? undefined })}
         onLongPress={() => {
           tap();
           showMenu(item, actions);
@@ -168,7 +194,7 @@ export function TodoRow({
           }}
         />
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingRight: 14, paddingLeft: 14 + depth * 26 }}>
-          <Checkbox checked={done} color={fill} onPress={() => actions.toggle(item)} label={`Done: ${item.title}`} />
+          <Checkbox checked={done} color={fill} onPress={() => actions.toggle(item, occ)} label={`Done: ${item.title}`} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text
               numberOfLines={2}
@@ -176,7 +202,7 @@ export function TodoRow({
               tone={done ? "muted" : "ink"}
               style={done ? { textDecorationLine: "line-through" } : undefined}
             >
-              {item.title}
+              {occ?.title ?? item.title}
             </Text>
             {(type || when || item.rrule || shared || node.children.length > 0) && (
               <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 10, rowGap: 2, marginTop: 2 }}>
