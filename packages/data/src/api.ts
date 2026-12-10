@@ -190,6 +190,22 @@ export async function fetchOverrides(sb: OurlyClient, itemIds: string[]): Promis
   return (await selectIn(itemIds, (c) => sb.from("item_occurrences").select("*").in("item_id", c))) as OccurrenceOverride[];
 }
 
+/**
+ * Items whose title or notes contain `query` (case-insensitive), newest
+ * dates first, undated to-dos after. Only what the viewer can see (RLS).
+ */
+export async function searchItems(sb: OurlyClient, query: string, limit = 25): Promise<ItemWithLinks[]> {
+  // Characters that mean something in a PostgREST filter become spaces; "*" is its wildcard.
+  const words = query.replace(/[,()"'*%\\:.]/g, " ").trim().split(/\s+/).filter(Boolean).slice(0, 6);
+  if (!words.length) return [];
+  // Every word must match the title or the notes: and(or(...), or(...)) inside one filter.
+  const filter = `and(${words.map((w) => `or(title.ilike.*${w}*,notes.ilike.*${w}*)`).join(",")})`;
+  const items = check(
+    await sb.from("items").select("*").or(filter).order("start_at", { ascending: false, nullsFirst: false }).order("due_at", { ascending: false, nullsFirst: false }).limit(limit),
+  ) as Item[];
+  return attachLinks(sb, items);
+}
+
 /** Every task (dated or not) for the to-do list. */
 export async function fetchTasks(sb: OurlyClient): Promise<ItemWithLinks[]> {
   const items = check(await sb.from("items").select("*").eq("is_task", true)) as Item[];
