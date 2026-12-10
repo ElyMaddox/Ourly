@@ -1,4 +1,4 @@
-import { ownedConnection, plaid, readJson, requireUser, route } from "@/lib/server/plaid";
+import { ownedConnection, plaid, readJson, requirePlaidEnabled, requireUser, route } from "@/lib/server/plaid";
 
 export const dynamic = "force-dynamic";
 
@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
  */
 export const POST = route(async (req) => {
   const user = await requireUser(req);
+  await requirePlaidEnabled(user.id);
   const { connection_id } = await readJson<{ connection_id: string }>(req);
   const origin = new URL(req.url).origin;
   const body: Record<string, unknown> = {

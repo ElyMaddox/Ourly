@@ -420,6 +420,7 @@ export type Database = {
           created_at: string;
           display_name: string;
           id: string;
+          plaid_enabled: boolean;
           theme: string;
           time_zone: string;
           week_start: number;
@@ -431,6 +432,7 @@ export type Database = {
           created_at?: string;
           display_name?: string;
           id: string;
+          plaid_enabled?: boolean;
           theme?: string;
           time_zone?: string;
           week_start?: number;
@@ -442,6 +444,7 @@ export type Database = {
           created_at?: string;
           display_name?: string;
           id?: string;
+          plaid_enabled?: boolean;
           theme?: string;
           time_zone?: string;
           week_start?: number;
