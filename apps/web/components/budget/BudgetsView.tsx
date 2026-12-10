@@ -6,6 +6,7 @@ import {
   monthLabel,
   monthRange,
   shiftMonth,
+  spendingByPerson,
   summarizeSpending,
   type Budget,
   type BudgetCategory,
@@ -22,6 +23,15 @@ export function BudgetsView({ ctx }: { ctx: BudgetCtx }) {
   const inScope = useMemo(() => (q.data ?? []).filter((t) => ctx.spendingIds.has(t.account_id)), [q.data, ctx.spendingIds]);
   const summary = useMemo(() => summarizeSpending(inScope, ctx.categories, range), [inScope, ctx.categories, range.start]); // eslint-disable-line react-hooks/exhaustive-deps
   const spentBy = new Map(summary.byCategory.map((c) => [c.category.id, c.cents]));
+  const people = useMemo(() => ctx.scope.kind === "family" ? spendingByPerson(inScope, ctx.categories, range) : [], [ctx.scope.kind, inScope, ctx.categories, range.start]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** "You $120 · Katya $80" for a category (null = all spending), family view only. */
+  const splitFor = (categoryId: string | null): string | undefined => {
+    if (people.length < 2) return undefined;
+    return people.map((p) => {
+      const cents = categoryId == null ? p.spent : p.byCategory.find((c) => c.category.id === categoryId)?.cents ?? 0;
+      return `${p.user_id === ctx.me ? "You" : ctx.people.get(p.user_id)?.display_name ?? "Member"} ${formatMoney(cents, "USD", { whole: true })}`;
+    }).join(" · ");
+  };
   const limits = scopeBudgets(ctx);
   const overall = limits.find((b) => b.category_id == null);
   const perCategory = limits.filter((b) => b.category_id != null && ctx.categoryById.has(b.category_id))
@@ -49,11 +59,11 @@ export function BudgetsView({ ctx }: { ctx: BudgetCtx }) {
 
       <section className="card divide-y divide-line">
         <LimitRow label="All spending" color="#57534e" spent={summary.spent} budget={overall} pace={isCurrent ? pace : undefined}
-          owner={owner} categoryId={null} />
+          owner={owner} categoryId={null} split={splitFor(null)} />
         {perCategory.map((b) => {
           const c = ctx.categoryById.get(b.category_id!)!;
           return <LimitRow key={b.id} label={c.name} color={c.color} spent={spentBy.get(c.id) ?? 0} budget={b}
-            pace={isCurrent ? pace : undefined} owner={owner} categoryId={c.id} />;
+            pace={isCurrent ? pace : undefined} owner={owner} categoryId={c.id} split={splitFor(c.id)} />;
         })}
         <AddLimit free={free} owner={owner} />
       </section>
@@ -78,7 +88,7 @@ export function BudgetsView({ ctx }: { ctx: BudgetCtx }) {
 
 type Owner = { userId: string } | { familyId: string };
 
-function LimitRow({ label, color, spent, budget, pace, owner, categoryId }: {
+function LimitRow({ label, color, spent, budget, pace, owner, categoryId, split }: {
   label: string;
   color: string;
   spent: number;
@@ -86,6 +96,7 @@ function LimitRow({ label, color, spent, budget, pace, owner, categoryId }: {
   pace?: number;
   owner: Owner;
   categoryId: string | null;
+  split?: string;
 }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(budget ? String(budget.amount_cents / 100) : "");
@@ -111,6 +122,7 @@ function LimitRow({ label, color, spent, budget, pace, owner, categoryId }: {
           </div>
         </div>
       )}
+      {split && <div className="mt-0.5 text-xs text-ink-muted">{split}</div>}
       {editing && (
         <form className="mt-2 flex flex-wrap items-center gap-2" onSubmit={(e) => {
           e.preventDefault();

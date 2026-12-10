@@ -7,11 +7,13 @@ import {
   netWorthSeries,
   periodRange,
   summarizeBalances,
+  spendingByPerson,
   summarizeSpending,
   type PeriodKind,
 } from "@ourly/core";
 import { useSnapshots, useTransactions } from "@ourly/data";
 import { useMemo } from "react";
+import { Avatar } from "@/components/Avatar";
 import { LineChart } from "@/components/gym/LineChart";
 import { CategoryDot, fmtDay, LimitBar, PeriodPicker, scopeBudgets, type BudgetCtx } from "./shared";
 import { TransactionRow } from "./TransactionRow";
@@ -33,7 +35,7 @@ export function OverviewView({ ctx, period, setPeriod, openSpending }: {
   ctx: BudgetCtx;
   period: PeriodKind;
   setPeriod: (p: PeriodKind) => void;
-  openSpending: (categoryId?: string) => void;
+  openSpending: (filter?: { categoryId?: string; personId?: string }) => void;
 }) {
   const range = periodRange(period, ctx.today, ctx.weekStart);
   const q = useTransactions(range);
@@ -55,6 +57,10 @@ export function OverviewView({ ctx, period, setPeriod, openSpending }: {
     const ids = new Set(ctx.balanceAccounts.map((a) => a.id));
     return netWorthSeries((snaps.data ?? []).filter((x) => ids.has(x.account_id)), ctx.balanceAccounts);
   }, [snaps.data, ctx.balanceAccounts]);
+
+  const family = ctx.scope.kind === "family";
+  const people = useMemo(() => family ? spendingByPerson(inScope, ctx.categories, range) : [], [family, inScope, ctx.categories, range.start, range.end]); // eslint-disable-line react-hooks/exhaustive-deps
+  const maxPerson = Math.max(1, ...people.map((p) => p.spent));
 
   const recent = inScope.filter((t) => !t.hidden).slice(0, 6);
 
@@ -93,7 +99,7 @@ export function OverviewView({ ctx, period, setPeriod, openSpending }: {
             const p = lim ? limitProgress(c.cents, lim) : null;
             return (
               <li key={c.category.id}>
-                <button className="w-full text-left" onClick={() => openSpending(c.category.id)}>
+                <button className="w-full text-left" onClick={() => openSpending({ categoryId: c.category.id })}>
                   <div className="flex items-center gap-2 text-sm">
                     <CategoryDot color={c.category.color} />
                     <span className="flex-1">{c.category.name}</span>
@@ -116,6 +122,38 @@ export function OverviewView({ ctx, period, setPeriod, openSpending }: {
           <p className="mt-2 text-xs text-ink-muted">and {s.byCategory.length - top.length} more categories</p>
         )}
       </section>
+
+      {family && people.length > 0 && (
+        <section className="card p-3">
+          <h2 className="mb-2">By person</h2>
+          <ul className="space-y-3">
+            {people.map((p) => {
+              const person = ctx.people.get(p.user_id);
+              const color = person?.avatar_color ?? "#9ca3af";
+              return (
+                <li key={p.user_id}>
+                  <button className="w-full text-left" onClick={() => openSpending({ personId: p.user_id })}>
+                    <div className="flex items-center gap-2 text-sm">
+                      <Avatar name={person?.display_name ?? "?"} color={color} size={22} />
+                      <span className="flex-1 font-medium">{p.user_id === ctx.me ? "You" : person?.display_name ?? "Family member"}</span>
+                      <span className="tabular-nums">{formatMoney(p.spent, "USD", { whole: true })}</span>
+                      <span className="w-12 text-right text-xs tabular-nums text-ink-muted">{s.spent > 0 ? `${Math.round((p.spent / s.spent) * 100)}%` : ""}</span>
+                    </div>
+                    <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-surface-muted">
+                      <div className="h-full rounded-full" style={{ width: `${(Math.max(0, p.spent) / maxPerson) * 100}%`, background: color }} />
+                    </div>
+                    {p.byCategory.length > 0 && (
+                      <div className="mt-1 truncate text-xs text-ink-muted">
+                        {p.byCategory.slice(0, 3).map((c) => `${c.category.name} ${formatMoney(c.cents, "USD", { whole: true })}`).join(" · ")}
+                      </div>
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       <section className="card p-3">
         <h2 className="mb-2">Net worth</h2>
