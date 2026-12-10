@@ -331,7 +331,7 @@ describe("charts", () => {
   });
 });
 
-import { goalProgress, monthsToPayoff, monthsUntil, type SavingsGoal } from "../src";
+import { goalProgress, monthsToPayoff, monthsUntil, requiredSaving, type SavingsGoal } from "../src";
 
 describe("goals", () => {
   const goal = (over: Partial<SavingsGoal>): SavingsGoal => ({
@@ -343,9 +343,10 @@ describe("goals", () => {
     expect(monthsUntil("2026-12-10", "2026-12-31")).toBe(1);
   });
   it("tracks a save goal from a linked account and projects the finish", () => {
-    const p = goalProgress(goal({ account_id: "a", monthly_cents: 200_00, target_date: "2027-03-01" }),
+    const p = goalProgress(goal({ account_id: "a", monthly_cents: 230_00, target_date: "2027-03-01" }),
       acct({ id: "a", current_cents: 400_00 }), "2026-12-10");
-    expect(p).toMatchObject({ done: 400_00, remaining: 600_00, ratio: 0.4, finishMonth: "2027-03-01", neededMonthly: 200_00, onTrack: true });
+    // 81 days from Dec 10 to Mar 1: $7.41/day, $225.49 per average month.
+    expect(p).toMatchObject({ done: 400_00, remaining: 600_00, ratio: 0.4, finishMonth: "2027-03-01", neededMonthly: 225_49, onTrack: true, auto: false });
   });
   it("tracks a loan payoff against what was owed at the start", () => {
     const p = goalProgress(goal({ kind: "payoff", account_id: "l", start_cents: 5_000_00, monthly_cents: 300_00 }),
@@ -355,8 +356,15 @@ describe("goals", () => {
   it("uses the hand-entered amount without an account, and is behind when the plan is too small", () => {
     const p = goalProgress(goal({ saved_cents: 100_00, monthly_cents: 50_00, target_date: "2027-03-01" }), undefined, "2026-12-10");
     expect(p.remaining).toBe(900_00);
-    expect(p.neededMonthly).toBe(300_00);
+    expect(p.neededMonthly).toBe(338_23);
     expect(p.onTrack).toBe(false);
+  });
+  it("works out the monthly amount from the date when none is set, prorating this month", () => {
+    const p = goalProgress(goal({ saved_cents: 100_00, target_date: "2027-03-01" }), undefined, "2026-12-10");
+    expect(p).toMatchObject({ auto: true, monthly: 338_23, neededMonthly: 338_23, onTrack: null, finishMonth: "2027-03-01" });
+    // 22 days left in December at $11.11/day.
+    expect(p.neededThisMonth).toBe(244_45);
+    expect(requiredSaving(3_100_00, "2026-12-01", "2027-01-01")).toMatchObject({ days: 31, thisMonth: 3_100_00 });
   });
   it("adds interest to the payoff time", () => {
     expect(monthsToPayoff(1_200_00, 0, 100_00)).toBe(12);

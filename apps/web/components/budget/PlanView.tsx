@@ -5,6 +5,7 @@ import {
   formatMoney,
   goalForecast,
   goalProgress,
+  requiredSaving,
   isLiability,
   monthLabel,
   shiftMonth,
@@ -30,7 +31,10 @@ export function PlanView({ ctx, openAccounts }: { ctx: BudgetCtx; openAccounts: 
 
   const goals = (goalsQ.data ?? []).filter((g) =>
     ctx.scope.kind === "mine" ? g.user_id === ctx.me : g.family_id === ctx.scope.familyId);
-  const planned = goals.reduce((s, g) => s + (g.monthly_cents ?? 0), 0);
+  const planned = goals.reduce((s, g) => {
+    const p = goalProgress(g, g.account_id ? ctx.accountById.get(g.account_id) : undefined, ctx.today);
+    return s + (p.remaining > 0 ? p.monthly : 0);
+  }, 0);
 
   // What's usually left over: income minus spending over the last 3 full months.
   const thisMonth = `${ctx.today.slice(0, 8)}01`;
@@ -204,16 +208,25 @@ function GoalCard({ goal: g, account, today, color, accounts, onEdit }: {
         <dt className="text-ink-muted">{payoff ? "Still owed" : "To go"}</dt>
         <dd className="text-right tabular-nums">{formatMoney(p.remaining, "USD", { whole: true })}</dd>
         <dt className="text-ink-muted">Plan</dt>
-        <dd className="text-right tabular-nums">{g.monthly_cents ? `${formatMoney(g.monthly_cents, "USD", { whole: true })}/mo` : "No monthly amount"}</dd>
+        <dd className="text-right tabular-nums">
+          {p.monthly ? `${formatMoney(p.monthly, "USD", { whole: true })}/mo` : "No monthly amount"}
+          {p.auto && !done && <span className="text-ink-muted"> (from date)</span>}
+        </dd>
         {!done && (
           <>
             <dt className="text-ink-muted">{payoff ? "Paid off by" : "Reached by"}</dt>
             <dd className="text-right">
-              {p.finishMonth ? monthLabel(p.finishMonth) : g.monthly_cents ? "Never: the payment doesn't cover interest" : "Set a monthly amount"}
+              {p.finishMonth ? monthLabel(p.finishMonth) : p.monthly ? "Never: the payment doesn't cover interest" : "Set a monthly amount"}
             </dd>
           </>
         )}
-        {g.target_date && !done && (
+        {g.target_date && !done && p.neededThisMonth != null && (
+          <>
+            <dt className="text-ink-muted">Rest of this month</dt>
+            <dd className="text-right tabular-nums">{formatMoney(p.neededThisMonth, "USD", { whole: true })}</dd>
+          </>
+        )}
+        {g.target_date && !done && !p.auto && (
           <>
             <dt className="text-ink-muted">Needed by {monthLabel(g.target_date)}</dt>
             <dd className={`text-right tabular-nums ${p.onTrack === false ? "font-medium text-amber-700" : ""}`}>
@@ -277,6 +290,13 @@ function GoalForm({ ctx, goal, preset, onDone }: {
   const account = accountId ? ctx.accountById.get(accountId) : undefined;
   // A payoff tied to an account starts from what that account owes now.
   const targetFromAccount = kind === "payoff" && account && !goal;
+  // Left to go, for working out the monthly amount from the date.
+  const typedTarget = targetFromAccount ? account.current_cents ?? 0 : parseMoney(target) ?? 0;
+  const typedSaved = Math.round((Number(saved.replace(/[$,\s]/g, "")) || 0) * 100);
+  const toGo = kind === "payoff"
+    ? account ? account.current_cents ?? 0 : typedTarget - typedSaved
+    : typedTarget - (account ? account.current_cents ?? 0 : typedSaved);
+  const need = date && date > ctx.today && typedTarget > 0 ? requiredSaving(Math.max(0, toGo), ctx.today, date) : null;
 
   return (
     <form
@@ -343,12 +363,21 @@ function GoalForm({ ctx, goal, preset, onDone }: {
           <input className="input mt-0.5" inputMode="decimal" value={saved} placeholder="$0.00" onChange={(e) => setSaved(e.target.value)} />
         </label>
       )}
-      <label className="text-xs text-ink-muted">{kind === "save" ? "Put aside each month" : "Pay each month"}
-        <input className="input mt-0.5" inputMode="decimal" value={monthly} placeholder="$0.00" onChange={(e) => setMonthly(e.target.value)} />
-      </label>
       <label className="text-xs text-ink-muted">Done by (optional)
         <input className="input mt-0.5" type="date" value={date} min={ctx.today} onChange={(e) => setDate(e.target.value)} />
       </label>
+      <label className="text-xs text-ink-muted">{kind === "save" ? "Put aside each month" : "Pay each month"}
+        <input className="input mt-0.5" inputMode="decimal" value={monthly}
+          placeholder={need ? `Auto: ${formatMoney(need.perMonth, "USD", { whole: true })}` : "$0.00"}
+          onChange={(e) => setMonthly(e.target.value)} />
+      </label>
+      {need && (
+        <p className="text-xs text-ink-muted sm:col-span-2">
+          {monthly.trim() ? "Clear the monthly amount to have it worked out from the date: " : "Worked out from the date, and it updates as you go: "}
+          about {formatMoney(Math.round(need.perDay), "USD")}/day, so {formatMoney(need.perMonth, "USD", { whole: true })} a month
+          and {formatMoney(need.thisMonth, "USD", { whole: true })} for the rest of this month.
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-1 sm:col-span-2">
         <button className="btn-primary" type="submit" disabled={save.isPending}>{save.isPending ? "Saving…" : goal ? "Save" : "Add goal"}</button>
         <button className="btn-ghost" type="button" onClick={onDone}>Cancel</button>
