@@ -1,9 +1,11 @@
 "use client";
 import {
   CATEGORY_ICONS,
+  instructionSteps,
   MEAL_LIMITS,
   mealShoppingLines,
   normalizeRecipeUrl,
+  numberSteps,
   parseIngredientLines,
   randomMeal,
   recipeSiteLabel,
@@ -285,9 +287,10 @@ function MealCard({ meal, open, selected, highlight, onOpen, onSelect, onFavorit
 }) {
   const site = recipeSiteLabel(meal.source_url);
   const href = normalizeRecipeUrl(meal.source_url);
+  const steps = instructionSteps(meal.instructions);
   const bits = [
     meal.ingredients.length ? `${meal.ingredients.length} ingredient${meal.ingredients.length > 1 ? "s" : ""}` : null,
-    meal.instructions ? "recipe" : null,
+    steps.length ? `${steps.length} step${steps.length > 1 ? "s" : ""}` : null,
     site,
     meal.last_shopped_at ? `shopped ${ago(meal.last_shopped_at)}` : null,
   ].filter(Boolean);
@@ -317,10 +320,16 @@ function MealCard({ meal, open, selected, highlight, onOpen, onSelect, onFavorit
               </ul>
             </div>
           )}
-          {meal.instructions && (
+          {steps.length > 0 && (
             <div>
-              <h3 className="mb-1 font-semibold">Recipe</h3>
-              <p className="whitespace-pre-wrap">{meal.instructions}</p>
+              <h3 className="mb-1 font-semibold">Recipe steps</h3>
+              {steps.length === 1 ? (
+                <p className="whitespace-pre-wrap">{steps[0]}</p>
+              ) : (
+                <ol className="list-decimal space-y-1.5 pl-5 marker:font-semibold marker:text-accent">
+                  {steps.map((step, i) => <li key={i} className="pl-1">{step}</li>)}
+                </ol>
+              )}
             </div>
           )}
           {meal.notes && <p className="whitespace-pre-wrap text-ink-muted">{meal.notes}</p>}
@@ -330,7 +339,7 @@ function MealCard({ meal, open, selected, highlight, onOpen, onSelect, onFavorit
             </a>
           )}
           {!meal.ingredients.length && !meal.instructions && !meal.notes && !href && (
-            <p className="text-ink-muted">No details yet. Add ingredients to send them to the shopping list.</p>
+            <p className="text-ink-muted">No details yet. Add ingredients and recipe steps, or scan a recipe card.</p>
           )}
           <div className="flex flex-wrap gap-2 pt-1">
             {meal.ingredients.length > 0 && <button className="btn-primary" onClick={onShop}>🛒 Add to shopping list</button>}
@@ -356,7 +365,8 @@ function MealEditor({ meal, draft, busy, onSave, onClose }: {
   const [instructions, setInstructions] = useState(meal?.instructions ?? draft?.instructions ?? "");
   const [url, setUrl] = useState(meal?.source_url ?? "");
   const [notes, setNotes] = useState(meal?.notes ?? draft?.notes ?? "");
-  const [showRecipe, setShowRecipe] = useState(!!(meal?.instructions || meal?.source_url || draft?.instructions));
+  const [showLink, setShowLink] = useState(!!meal?.source_url);
+  const stepCount = instructionSteps(instructions).length;
   const unsure = !!draft && [name, ingredients, instructions, notes].some((t) => t.includes("[?]"));
   const lines = parseIngredientLines(ingredients);
   const dirty = name !== (meal?.name ?? "") || ingredients !== (meal?.ingredients.join("\n") ?? "") ||
@@ -372,7 +382,8 @@ function MealEditor({ meal, draft, busy, onSave, onClose }: {
           onSave({
             name: name.trim(),
             ingredients: lines,
-            instructions: instructions.trim() || null,
+            // Several lines become numbered steps ("1. …"); a single paragraph is kept as typed.
+            instructions: (stepCount > 1 ? numberSteps(instructionSteps(instructions)) : instructions.trim()) || null,
             source_url: url.trim() || null,
             notes: notes.trim() || null,
           });
@@ -393,19 +404,19 @@ function MealEditor({ meal, draft, busy, onSave, onClose }: {
             placeholder={"1 lb ground beef\n12 corn tortillas\n1 onion, diced\nshredded cheese"} />
           {lines.length > 0 && <span className="mt-1 block text-xs text-ink-muted">{lines.length} ingredient{lines.length > 1 ? "s" : ""}. Pasting a list from a recipe site works too.</span>}
         </label>
-        {showRecipe ? (
-          <>
-            <label className="block"><span className="label">Recipe steps</span>
-              <textarea className="input min-h-28" value={instructions} onChange={(e) => setInstructions(e.target.value)}
-                maxLength={MEAL_LIMITS.instructions} placeholder="Brown the beef with the onion…" />
-            </label>
-            <label className="block"><span className="label">Recipe link</span>
-              <input className="input" value={url} onChange={(e) => setUrl(e.target.value)} maxLength={MEAL_LIMITS.url}
-                placeholder="https://…" inputMode="url" />
-            </label>
-          </>
+        <label className="block"><span className="label">Recipe steps <span className="font-normal text-ink-muted">(one step per line, optional)</span></span>
+          <textarea className="input min-h-36" value={instructions} onChange={(e) => setInstructions(e.target.value)}
+            maxLength={MEAL_LIMITS.instructions}
+            placeholder={"1. Brown the beef with the onion.\n2. Stir in the taco seasoning and 2/3 cup water.\n3. Simmer 5 minutes, then fill the tortillas."} />
+          {stepCount > 1 && <span className="mt-1 block text-xs text-ink-muted">{stepCount} steps. They're numbered for you when you save.</span>}
+        </label>
+        {showLink ? (
+          <label className="block"><span className="label">Recipe link</span>
+            <input className="input" value={url} onChange={(e) => setUrl(e.target.value)} maxLength={MEAL_LIMITS.url}
+              placeholder="https://…" inputMode="url" />
+          </label>
         ) : (
-          <button type="button" className="btn-ghost text-accent" onClick={() => setShowRecipe(true)}>+ Add a recipe or link</button>
+          <button type="button" className="btn-ghost text-accent" onClick={() => setShowLink(true)}>+ Add a recipe link</button>
         )}
         <label className="block"><span className="label">Notes</span>
           <input className="input" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={MEAL_LIMITS.notes}

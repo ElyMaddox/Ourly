@@ -219,3 +219,27 @@ export function randomMeal<T>(meals: T[], rand: () => number = Math.random): T |
   if (!meals.length) return undefined;
   return meals[Math.min(meals.length - 1, Math.floor(rand() * meals.length))];
 }
+
+const STEP_PREFIX = /^\s*(?:(?:step\s*)?\d+\s*[.):]\s*|step\s*\d+\s*|[-*•·]\s+)/i;
+
+/**
+ * Recipe instructions as separate steps, for showing as a numbered list.
+ * One step per line; existing numbering ("1.", "Step 2:", bullets) is
+ * dropped so it isn't shown twice. Blank lines are ignored.
+ */
+export function instructionSteps(text: string | null | undefined): string[] {
+  if (!text) return [];
+  return text
+    .split(/\r?\n/)
+    .map((l) => l.replace(STEP_PREFIX, "").trim())
+    .filter(Boolean);
+}
+
+/** Steps written back as numbered lines ("1. …"), the format the editor and scans use. */
+export function numberSteps(steps: string[]): string {
+  return steps
+    .map((s) => s.replace(STEP_PREFIX, "").replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .map((s, i) => `${i + 1}. ${s}`)
+    .join("\n");
+}
