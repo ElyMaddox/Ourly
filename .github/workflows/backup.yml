@@ -1,7 +1,14 @@
 name: Weekly database backup
 # Dumps the Supabase database to an artifact every Sunday. The free plan has no
-# automatic backups. Needs a repository secret SUPABASE_DB_URL (Project
-# Settings > Database > Connection string, "Session pooler" URI with password).
+# automatic backups. Needs two repository secrets:
+#   SUPABASE_DB_URL    Project Settings > Database > Connection string,
+#                      "Session pooler" URI with password.
+#   BACKUP_PASSPHRASE  A long random passphrase. The dump is encrypted with it
+#                      before upload, because artifacts on a public repository
+#                      can be downloaded by anyone. Keep a copy somewhere safe;
+#                      without it the backup can't be restored.
+# Restore: gpg --decrypt ourly-DATE.dump.gpg > ourly.dump && pg_restore ...
+# Plaid access tokens are left out of the dump on purpose; relink banks after a restore.
 on:
   schedule:
     - cron: "0 9 * * 0"
@@ -11,19 +18,31 @@ jobs:
     runs-on: ubuntu-latest
     env:
       DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
     steps:
-      - name: Skip when no database URL is set
-        if: env.DB_URL == ''
-        run: echo "Set the SUPABASE_DB_URL secret to enable backups."
+      - name: Skip unless both secrets are set
+        if: env.DB_URL == '' || env.BACKUP_PASSPHRASE == ''
+        run: echo "Set both SUPABASE_DB_URL and BACKUP_PASSPHRASE to enable backups."
       - name: Install Postgres client
-        if: env.DB_URL != ''
+        if: env.DB_URL != '' && env.BACKUP_PASSPHRASE != ''
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
-      - name: Dump
-        if: env.DB_URL != ''
-        run: pg_dump "$DB_URL" --no-owner --no-privileges --schema=public --schema=auth -Fc -f ourly-$(date +%F).dump
+      - name: Dump and encrypt
+        if: env.DB_URL != '' && env.BACKUP_PASSPHRASE != ''
+        run: |
+          set -euo pipefail
+          umask 077
+          f=ourly-$(date +%F).dump
+          pg_dump "$DB_URL" --no-owner --no-privileges --schema=public --schema=auth \
+            --exclude-table-data=public.plaid_tokens \
+            --exclude-table-data=auth.refresh_tokens --exclude-table-data=auth.sessions \
+            -Fc -f "$f"
+          gpg --batch --yes --pinentry-mode loopback --symmetric --cipher-algo AES256 \
+            --passphrase-fd 0 -o "$f.gpg" "$f" <<< "$BACKUP_PASSPHRASE"
+          shred -u "$f"
       - uses: actions/upload-artifact@v4
-        if: env.DB_URL != ''
+        if: env.DB_URL != '' && env.BACKUP_PASSPHRASE != ''
         with:
           name: ourly-backup
-          path: "*.dump"
+          path: "*.dump.gpg"
+          if-no-files-found: error
           retention-days: 90

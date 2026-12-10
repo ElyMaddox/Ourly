@@ -78,6 +78,13 @@ export async function requireUser(req: Request): Promise<{ id: string }> {
   return { id: data.user.id };
 }
 
+/** Linking banks is limited to people with profiles.plaid_enabled (set by an admin). */
+export async function requirePlaidEnabled(userId: string): Promise<void> {
+  const { data, error } = await adminClient().from("profiles").select("plaid_enabled").eq("id", userId).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data?.plaid_enabled) throw new HttpError(403, "Bank linking isn't turned on for your account");
+}
+
 function check<T>(res: { data: T | null; error: { message: string } | null }): T {
   if (res.error) throw new Error(res.error.message);
   return res.data as T;

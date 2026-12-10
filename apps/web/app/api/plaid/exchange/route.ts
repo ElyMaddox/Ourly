@@ -1,4 +1,4 @@
-import { adminClient, HttpError, plaid, PlaidError, readJson, requireUser, route, syncAccounts } from "@/lib/server/plaid";
+import { adminClient, HttpError, plaid, PlaidError, readJson, requirePlaidEnabled, requireUser, route, syncAccounts } from "@/lib/server/plaid";
 import { syncTransactions } from "@/lib/server/sync";
 
 export const dynamic = "force-dynamic";
@@ -7,6 +7,7 @@ export const maxDuration = 60;
 /** Finish linking a bank: swap Link's public token for an access token and load the accounts. */
 export const POST = route(async (req) => {
   const user = await requireUser(req);
+  await requirePlaidEnabled(user.id);
   const { public_token, institution } = await readJson<{
     public_token: string;
     institution: { id?: string | null; name?: string | null } | null;
