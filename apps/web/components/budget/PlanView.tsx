@@ -411,7 +411,7 @@ function GoalPayments({ goal: g, account, today, color }: { goal: SavingsGoal; a
   const start = payoff ? p.remaining : p.done;
   const interest = schedule.reduce((s, x) => s + x.interest, 0);
   // The "paid in" line only differs from the balance when there's interest.
-  const series: ForecastSeries[] = [
+  const series = ([
     {
       id: "balance", name: payoff ? "Still owed" : "Balance", color, kind: payoff ? "payoff" : "save",
       points: [{ month: today, cents: start }, ...schedule.map((x) => ({ month: x.date, cents: x.balance }))],
@@ -421,7 +421,7 @@ function GoalPayments({ goal: g, account, today, color }: { goal: SavingsGoal; a
       id: "paid", name: payoff ? "Paid so far" : "Put in", color: "#78716c", kind: "save",
       points: [{ month: today, cents: payoff ? 0 : start }, ...schedule.map((x) => ({ month: x.date, cents: (payoff ? 0 : start) + x.contributed }))],
     },
-  ].filter((x) => x.id === "balance" || interest > 0 || payoff);
+  ] as ForecastSeries[]).filter((x) => x.id === "balance" || interest > 0 || payoff);
   const shown = all ? schedule : schedule.slice(0, 12);
   const last = schedule[schedule.length - 1];
   const fmt = (k: string) => {
