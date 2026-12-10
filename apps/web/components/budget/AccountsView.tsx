@@ -1,0 +1,144 @@
+"use client";
+import {
+  ACCOUNT_GROUP_LABELS,
+  accountGroup,
+  accountLabel,
+  formatMoney,
+  groupAccountsByConnection,
+  isLiability,
+  type BankAccount,
+  type BankConnection,
+} from "@ourly/core";
+import { refreshBalances, removeConnection, updateBankAccount, useBudgetMutation, type BankData } from "@ourly/data";
+import { useState } from "react";
+import { LinkBankButton } from "./LinkBankButton";
+
+function ago(iso: string | null): string {
+  if (!iso) return "never";
+  const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (min < 1) return "just now";
+  if (min < 60) return `${min} min ago`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `${h} h ago`;
+  return `${Math.round(h / 24)} d ago`;
+}
+
+export function AccountsView({ data }: { data: BankData }) {
+  const groups = groupAccountsByConnection(data.connections, data.accounts);
+  const refreshAll = useBudgetMutation((sb) => refreshBalances(sb));
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <LinkBankButton>Link a bank</LinkBankButton>
+        {groups.length > 0 && (
+          <button className="btn" disabled={refreshAll.isPending} onClick={() => refreshAll.mutate(undefined)}>
+            {refreshAll.isPending ? "Refreshing…" : "Refresh balances"}
+          </button>
+        )}
+        {refreshAll.error && <span className="text-xs text-red-700">{refreshAll.error.message}</span>}
+      </div>
+      {groups.map((g) => <ConnectionCard key={g.connection.id} connection={g.connection} accounts={g.accounts} />)}
+    </div>
+  );
+}
+
+function ConnectionCard({ connection, accounts }: { connection: BankConnection; accounts: BankAccount[] }) {
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const remove = useBudgetMutation((sb) => removeConnection(sb, connection.id));
+  const refresh = useBudgetMutation((sb) => refreshBalances(sb, connection.id));
+  return (
+    <section className="card p-3 sm:p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2>{connection.institution_name}</h2>
+        {connection.status === "needs_login" && (
+          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-900">Needs you to sign in again</span>
+        )}
+        {connection.status === "error" && (
+          <span className="rounded bg-red-100 px-1.5 py-0.5 text-xs font-medium text-red-700" title={connection.error_code ?? ""}>
+            Couldn't update
+          </span>
+        )}
+        <span className="text-xs text-ink-muted">Updated {ago(connection.last_synced_at)}</span>
+        <div className="ml-auto flex items-center gap-1">
+          {connection.status === "needs_login" ? (
+            <LinkBankButton connectionId={connection.id} className="btn">Fix connection</LinkBankButton>
+          ) : (
+            <button className="btn-ghost" disabled={refresh.isPending} onClick={() => refresh.mutate(undefined)}>
+              {refresh.isPending ? "Refreshing…" : "Refresh"}
+            </button>
+          )}
+          {confirmRemove ? (
+            <span className="flex items-center gap-1 text-sm">
+              Remove this bank?
+              <button className="btn-ghost text-red-700" disabled={remove.isPending} onClick={() => remove.mutate(undefined)}>
+                {remove.isPending ? "Removing…" : "Remove"}
+              </button>
+              <button className="btn-ghost" onClick={() => setConfirmRemove(false)}>Cancel</button>
+            </span>
+          ) : (
+            <button className="btn-ghost text-ink-muted" onClick={() => setConfirmRemove(true)}>Remove</button>
+          )}
+        </div>
+      </div>
+      {confirmRemove && (
+        <p className="mt-1 text-xs text-ink-muted">
+          Removing deletes its accounts from Ourly. Plaid still counts it toward the 10-bank limit, so relinking uses another slot.
+        </p>
+      )}
+      {(remove.error ?? refresh.error) && <p className="mt-1 text-xs text-red-700">{(remove.error ?? refresh.error)!.message}</p>}
+      <ul className="mt-2 divide-y divide-line">
+        {accounts.map((a) => <AccountRow key={a.id} account={a} />)}
+        {accounts.length === 0 && <li className="py-2 text-sm text-ink-muted">No accounts shared from this bank.</li>}
+      </ul>
+    </section>
+  );
+}
+
+function AccountRow({ account: a }: { account: BankAccount }) {
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(a.display_name ?? "");
+  const save = useBudgetMutation((sb, changes: { display_name?: string | null; hidden?: boolean }) => updateBankAccount(sb, a.id, changes));
+  const owed = isLiability(a.type);
+  return (
+    <li className={`flex flex-wrap items-center gap-x-3 gap-y-1 py-2 ${a.hidden ? "opacity-50" : ""}`}>
+      <div className="min-w-0 flex-1">
+        {editing ? (
+          <form
+            className="flex gap-1"
+            onSubmit={(e) => {
+              e.preventDefault();
+              save.mutate({ display_name: name.trim() || null });
+              setEditing(false);
+            }}
+          >
+            <input className="input max-w-xs" autoFocus value={name} placeholder={a.name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+            <button className="btn" type="submit">Save</button>
+            <button className="btn-ghost" type="button" onClick={() => setEditing(false)}>Cancel</button>
+          </form>
+        ) : (
+          <button className="truncate text-left text-sm font-medium hover:underline" title="Rename" onClick={() => setEditing(true)}>
+            {accountLabel(a)}
+          </button>
+        )}
+        <div className="text-xs text-ink-muted">
+          {ACCOUNT_GROUP_LABELS[accountGroup(a.type)]}
+          {a.subtype ? ` · ${a.subtype}` : ""}
+          {a.hidden ? " · hidden from totals" : ""}
+        </div>
+      </div>
+      <div className="text-right">
+        <div className="text-sm font-semibold tabular-nums">
+          {a.current_cents == null ? "—" : formatMoney(a.current_cents, a.currency)}
+        </div>
+        <div className="text-xs text-ink-muted tabular-nums">
+          {owed
+            ? a.limit_cents != null ? `owed of ${formatMoney(a.limit_cents, a.currency, { whole: true })} limit` : "owed"
+            : a.available_cents != null && a.available_cents !== a.current_cents ? `${formatMoney(a.available_cents, a.currency)} available` : ""}
+        </div>
+      </div>
+      <button className="btn-ghost text-xs text-ink-muted" onClick={() => save.mutate({ hidden: !a.hidden })}>
+        {a.hidden ? "Show" : "Hide"}
+      </button>
+    </li>
+  );
+}

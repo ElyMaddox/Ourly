@@ -1,0 +1,136 @@
+/**
+ * Server-only helpers for the /api/plaid routes: Plaid's REST API, a Supabase
+ * client with the service role (bypasses RLS, so every query here must filter
+ * by the caller's user id), and the caller check.
+ *
+ * Env (set in Vercel, never NEXT_PUBLIC_): PLAID_CLIENT_ID, PLAID_SECRET,
+ * PLAID_ENV (sandbox | production), SUPABASE_SERVICE_ROLE_KEY.
+ */
+import { createClient } from "@supabase/supabase-js";
+import { connectionStatusFor, plaidAccountToRow, type PlaidAccountLike } from "@ourly/core";
+import type { Database, OurlyClient } from "@ourly/data";
+import { NextResponse } from "next/server";
+
+if (typeof window !== "undefined") throw new Error("lib/server/plaid.ts must not be imported in the browser");
+
+export class HttpError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+export class PlaidError extends Error {
+  constructor(public code: string, public type: string, message: string) {
+    super(message);
+  }
+}
+
+function env(name: string): string {
+  const v = process.env[name];
+  if (!v) throw new HttpError(500, `The server is missing ${name}. Add it in Vercel's environment variables.`);
+  return v;
+}
+
+function plaidBase(): string {
+  const e = process.env.PLAID_ENV ?? "sandbox";
+  if (e !== "sandbox" && e !== "production") throw new HttpError(500, "PLAID_ENV must be sandbox or production");
+  return `https://${e}.plaid.com`;
+}
+
+/** POST to Plaid. Throws PlaidError with Plaid's error_code on failure. */
+export async function plaid<T>(path: string, body: Record<string, unknown>): Promise<T> {
+  const res = await fetch(`${plaidBase()}${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ client_id: env("PLAID_CLIENT_ID"), secret: env("PLAID_SECRET"), ...body }),
+    cache: "no-store",
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const j = json as { error_code?: string; error_type?: string; error_message?: string; display_message?: string };
+    throw new PlaidError(j.error_code ?? "UNKNOWN", j.error_type ?? "API_ERROR", j.display_message ?? j.error_message ?? `Plaid request failed (${res.status})`);
+  }
+  return json as T;
+}
+
+let admin: OurlyClient | null = null;
+export function adminClient(): OurlyClient {
+  if (!admin) {
+    admin = createClient<Database>(env("NEXT_PUBLIC_SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+  }
+  return admin;
+}
+
+/** The signed-in caller, from the Authorization: Bearer <Supabase access token> header. */
+export async function requireUser(req: Request): Promise<{ id: string }> {
+  const token = /^Bearer (.+)$/.exec(req.headers.get("authorization") ?? "")?.[1];
+  if (!token) throw new HttpError(401, "Not signed in");
+  const { data, error } = await adminClient().auth.getUser(token);
+  if (error || !data.user) throw new HttpError(401, "Not signed in");
+  return { id: data.user.id };
+}
+
+function check<T>(res: { data: T | null; error: { message: string } | null }): T {
+  if (res.error) throw new Error(res.error.message);
+  return res.data as T;
+}
+
+/** A connection the caller owns, with its access token. */
+export async function ownedConnection(userId: string, connectionId: string) {
+  const sb = adminClient();
+  const c = await sb.from("bank_connections").select("*").eq("id", connectionId).eq("user_id", userId).maybeSingle();
+  if (c.error) throw new Error(c.error.message);
+  if (!c.data) throw new HttpError(404, "That bank connection was not found");
+  const t = await sb.from("plaid_tokens").select("access_token").eq("connection_id", c.data.id).single();
+  if (t.error || !t.data) throw new Error(t.error?.message ?? "Missing access token");
+  return { conn: c.data, accessToken: t.data.access_token };
+}
+
+/** Fetch accounts and balances for one connection from Plaid and save them. */
+export async function syncAccounts(conn: { id: string; user_id: string }, accessToken: string): Promise<void> {
+  const sb = adminClient();
+  try {
+    const res = await plaid<{ accounts: PlaidAccountLike[] }>("/accounts/get", { access_token: accessToken });
+    const now = new Date();
+    const rows = res.accounts.map((a) => plaidAccountToRow(a, { connection_id: conn.id, user_id: conn.user_id }, now));
+    if (rows.length) check(await sb.from("bank_accounts").upsert(rows, { onConflict: "plaid_account_id" }));
+    // Accounts the person un-shared with Ourly at the bank disappear here.
+    const keep = rows.map((r) => r.plaid_account_id);
+    let del = sb.from("bank_accounts").delete().eq("connection_id", conn.id);
+    if (keep.length) del = del.not("plaid_account_id", "in", `(${keep.map((k) => `"${k}"`).join(",")})`);
+    check(await del);
+    check(await sb.from("bank_connections")
+      .update({ status: "ok", error_code: null, last_synced_at: now.toISOString() })
+      .eq("id", conn.id));
+  } catch (e) {
+    if (e instanceof PlaidError) {
+      check(await sb.from("bank_connections")
+        .update({ status: connectionStatusFor(e.code), error_code: e.code })
+        .eq("id", conn.id));
+    }
+    throw e;
+  }
+}
+
+/** Wraps a route handler: JSON errors with the right status. */
+export function route(handler: (req: Request) => Promise<unknown>) {
+  return async (req: Request) => {
+    try {
+      return NextResponse.json(await handler(req));
+    } catch (e) {
+      if (e instanceof HttpError) return NextResponse.json({ error: e.message }, { status: e.status });
+      if (e instanceof PlaidError) {
+        console.error("Plaid error", e.code, e.message);
+        return NextResponse.json({ error: e.message, code: e.code }, { status: 502 });
+      }
+      console.error(e);
+      return NextResponse.json({ error: "Something went wrong on the server" }, { status: 500 });
+    }
+  };
+}
+
+export async function readJson<T>(req: Request): Promise<Partial<T>> {
+  return ((await req.json().catch(() => ({}))) ?? {}) as Partial<T>;
+}
