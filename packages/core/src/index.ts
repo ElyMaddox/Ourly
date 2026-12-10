@@ -18,3 +18,4 @@ export * from "./meals";
 export * from "./quickAdd";
 export * from "./reminders";
 export * from "./recipeScan";
+export * from "./travel";
