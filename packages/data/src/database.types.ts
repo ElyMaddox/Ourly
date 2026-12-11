@@ -574,6 +574,8 @@ export type Database = {
           last_shopped_at: string | null;
           name: string;
           notes: string | null;
+          nutrition: Json;
+          servings: number | null;
           source_url: string | null;
           updated_at: string;
           user_id: string;
@@ -588,6 +590,8 @@ export type Database = {
           last_shopped_at?: string | null;
           name: string;
           notes?: string | null;
+          nutrition?: Json;
+          servings?: number | null;
           source_url?: string | null;
           updated_at?: string;
           user_id?: string;
@@ -602,6 +606,8 @@ export type Database = {
           last_shopped_at?: string | null;
           name?: string;
           notes?: string | null;
+          nutrition?: Json;
+          servings?: number | null;
           source_url?: string | null;
           updated_at?: string;
           user_id?: string;
