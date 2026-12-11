@@ -3,7 +3,7 @@
  * are shared with everyone in it, family_id null is personal (RLS enforces both).
  * Sending ingredients to the shopping list writes shopping_items rows.
  */
-import { mealNote, type Meal, type MealShoppingLine } from "@ourly/core";
+import { cleanNutrition, mealNote, type Meal, type MealShoppingLine } from "@ourly/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { OurlyClient } from "./api";
@@ -26,6 +26,9 @@ function check<T>(res: { data: T | null; error: PgError }): T {
     if (code === "PGRST205" || code === "42P01" || (/\bmeals\b/.test(message) && /not find|does not exist/i.test(message))) {
       throw new MealsNotSetUpError();
     }
+    if (/\b(nutrition|servings)\b/.test(message) && /column|schema cache/i.test(message)) {
+      throw new Error("Nutrition needs a one-time database update (supabase/migrations/20261211220000_meal_nutrition.sql) before it can be saved.");
+    }
     throw new Error(message);
   }
   return res.data as T;
@@ -40,14 +43,18 @@ const familyOf = (listId: ShoppingListId) => (listId === PERSONAL_LIST ? null : 
 
 export async function fetchMeals(sb: OurlyClient, listId: ShoppingListId): Promise<Meal[]> {
   const q = sb.from("meals").select("*").order("name");
-  return check(await (listId === PERSONAL_LIST ? q.is("family_id", null) : q.eq("family_id", listId))) as Meal[];
+  const rows = check(await (listId === PERSONAL_LIST ? q.is("family_id", null) : q.eq("family_id", listId))) as Meal[];
+  // Older rows (or a database without the nutrition migration) have no nutrition yet.
+  return rows.map((m) => ({ ...m, servings: m.servings ?? null, nutrition: cleanNutrition(m.nutrition) }));
 }
 
-export type MealFields = Pick<Meal, "name" | "ingredients" | "instructions" | "source_url" | "notes">;
+export type MealFields = Pick<Meal, "name" | "ingredients" | "instructions" | "source_url" | "notes"> &
+  Partial<Pick<Meal, "servings" | "nutrition">>;
 export type MealChanges = Partial<MealFields & Pick<Meal, "favorite">>;
 
 export async function createMeal(sb: OurlyClient, listId: ShoppingListId, fields: MealFields): Promise<Meal> {
-  return check(await sb.from("meals").insert({ ...fields, family_id: familyOf(listId) }).select().single()) as Meal;
+  const m = check(await sb.from("meals").insert({ ...fields, family_id: familyOf(listId) }).select().single()) as Meal;
+  return { ...m, servings: m.servings ?? null, nutrition: cleanNutrition(m.nutrition) };
 }
 
 export async function updateMeal(sb: OurlyClient, id: string, changes: MealChanges) {

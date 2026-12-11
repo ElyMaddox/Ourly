@@ -25,6 +25,8 @@ function meal(over: Partial<Meal> = {}): Meal {
     instructions: null,
     source_url: null,
     notes: null,
+    servings: null,
+    nutrition: {},
     favorite: false,
     last_shopped_at: null,
     created_at: `2026-12-10T00:00:${String(n % 60).padStart(2, "0")}Z`,

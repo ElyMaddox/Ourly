@@ -11,6 +11,7 @@ import {
   type ShoppingDraft,
   type ShoppingItem,
 } from "./shopping";
+import type { Nutrition } from "./nutrition";
 import type { UUID } from "./types";
 
 export interface Meal {
@@ -24,6 +25,10 @@ export interface Meal {
   instructions: string | null;
   source_url: string | null;
   notes: string | null;
+  /** How many servings the recipe makes; nutrition is per serving. */
+  servings: number | null;
+  /** Macros and micronutrients per serving (see nutrition.ts). */
+  nutrition: Nutrition;
   favorite: boolean;
   last_shopped_at: string | null;
   created_at: string;

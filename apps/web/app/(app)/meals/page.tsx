@@ -1,7 +1,20 @@
 "use client";
 import {
   CATEGORY_ICONS,
+  cleanNutrition,
+  formatAmount,
+  formatNutrient,
+  hasNutrition,
   instructionSteps,
+  macroSplit,
+  MAX_SERVINGS,
+  NUTRIENT_GROUP_LABELS,
+  NUTRIENTS,
+  nutrientById,
+  nutritionRows,
+  nutritionSummary,
+  type Nutrition,
+  type NutrientGroup,
   MEAL_LIMITS,
   mealShoppingLines,
   normalizeRecipeUrl,
@@ -291,6 +304,7 @@ function MealCard({ meal, open, selected, highlight, onOpen, onSelect, onFavorit
   const bits = [
     meal.ingredients.length ? `${meal.ingredients.length} ingredient${meal.ingredients.length > 1 ? "s" : ""}` : null,
     steps.length ? `${steps.length} step${steps.length > 1 ? "s" : ""}` : null,
+    nutritionSummary(meal.nutrition),
     site,
     meal.last_shopped_at ? `shopped ${ago(meal.last_shopped_at)}` : null,
   ].filter(Boolean);
@@ -332,13 +346,14 @@ function MealCard({ meal, open, selected, highlight, onOpen, onSelect, onFavorit
               )}
             </div>
           )}
+          {hasNutrition(meal.nutrition) && <NutritionFacts nutrition={meal.nutrition} servings={meal.servings} />}
           {meal.notes && <p className="whitespace-pre-wrap text-ink-muted">{meal.notes}</p>}
           {href && (
             <a href={href} target="_blank" rel="noopener noreferrer" className="inline-block font-medium text-accent underline">
               Open recipe on {site ?? "the web"} ↗
             </a>
           )}
-          {!meal.ingredients.length && !meal.instructions && !meal.notes && !href && (
+          {!meal.ingredients.length && !meal.instructions && !meal.notes && !href && !hasNutrition(meal.nutrition) && (
             <p className="text-ink-muted">No details yet. Add ingredients and recipe steps, or scan a recipe card.</p>
           )}
           <div className="flex flex-wrap gap-2 pt-1">
@@ -366,11 +381,19 @@ function MealEditor({ meal, draft, busy, onSave, onClose }: {
   const [url, setUrl] = useState(meal?.source_url ?? "");
   const [notes, setNotes] = useState(meal?.notes ?? draft?.notes ?? "");
   const [showLink, setShowLink] = useState(!!meal?.source_url);
+  const [servings, setServings] = useState(meal?.servings ? String(meal.servings) : "");
+  const [amounts, setAmounts] = useState<Record<string, string>>(() =>
+    Object.fromEntries(Object.entries(meal?.nutrition ?? {}).map(([k, v]) => [k, String(v)])));
+  const nutrition = cleanNutrition(amounts);
+  const servingsNum = parseServings(servings);
+  const nutritionChanged = JSON.stringify(nutrition) !== JSON.stringify(cleanNutrition(meal?.nutrition)) ||
+    servingsNum !== (meal?.servings ?? null);
   const stepCount = instructionSteps(instructions).length;
   const unsure = !!draft && [name, ingredients, instructions, notes].some((t) => t.includes("[?]"));
   const lines = parseIngredientLines(ingredients);
   const dirty = name !== (meal?.name ?? "") || ingredients !== (meal?.ingredients.join("\n") ?? "") ||
-    instructions !== (meal?.instructions ?? "") || url !== (meal?.source_url ?? "") || notes !== (meal?.notes ?? "");
+    instructions !== (meal?.instructions ?? "") || url !== (meal?.source_url ?? "") || notes !== (meal?.notes ?? "") ||
+    nutritionChanged;
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/30 sm:items-center sm:p-4" onClick={() => { if (!dirty && !busy) onClose(); }}>
@@ -386,6 +409,8 @@ function MealEditor({ meal, draft, busy, onSave, onClose }: {
             instructions: (stepCount > 1 ? numberSteps(instructionSteps(instructions)) : instructions.trim()) || null,
             source_url: url.trim() || null,
             notes: notes.trim() || null,
+            // Only sent when touched, so meals still save before the nutrition columns exist.
+            ...(nutritionChanged ? { servings: servingsNum, nutrition } : {}),
           });
         }}>
         <h2>{meal ? "Edit meal" : draft ? "Check the scanned recipe" : "New meal idea"}</h2>
@@ -422,11 +447,139 @@ function MealEditor({ meal, draft, busy, onSave, onClose }: {
           <input className="input" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={MEAL_LIMITS.notes}
             placeholder="Kids love it, double the sauce…" />
         </label>
+        <NutritionEditor servings={servings} onServings={setServings} amounts={amounts} onAmounts={setAmounts} />
         <div className="flex gap-2 pt-1">
           <button type="submit" className="btn-primary" disabled={!name.trim() || busy}>{busy ? "Saving…" : "Save"}</button>
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
         </div>
       </form>
+    </div>
+  );
+}
+
+function parseServings(text: string): number | null {
+  const n = Math.round(Number(text.trim()));
+  return text.trim() && Number.isFinite(n) && n >= 1 && n <= MAX_SERVINGS ? n : null;
+}
+
+const MACRO_IDS = NUTRIENTS.filter((n) => n.group === "macro").map((n) => n.id);
+const MORE_GROUPS: NutrientGroup[] = ["fat-carb", "vitamin", "mineral"];
+
+/** Macros always; micronutrients added one at a time from a picker. Amounts are per serving. */
+function NutritionEditor({ servings, onServings, amounts, onAmounts }: {
+  servings: string;
+  onServings: (v: string) => void;
+  amounts: Record<string, string>;
+  onAmounts: (f: (prev: Record<string, string>) => Record<string, string>) => void;
+}) {
+  const entered = Object.keys(amounts).filter((k) => amounts[k]?.trim());
+  const [open, setOpen] = useState(entered.length > 0 || !!servings);
+  const [added, setAdded] = useState<string[]>([]);
+  const extras = NUTRIENTS.filter((n) => n.group !== "macro" && (entered.includes(n.id) || added.includes(n.id)));
+  const available = NUTRIENTS.filter((n) => n.group !== "macro" && !extras.includes(n));
+  const set = (id: string, v: string) => onAmounts((prev) => ({ ...prev, [id]: v }));
+  const removeExtra = (id: string) => {
+    setAdded((a) => a.filter((x) => x !== id));
+    onAmounts((prev) => { const n = { ...prev }; delete n[id]; return n; });
+  };
+  const invalid = (id: string) => !!amounts[id]?.trim() && cleanNutrition({ [id]: amounts[id] })[id] == null;
+
+  if (!open) {
+    return <button type="button" className="btn-ghost text-accent" onClick={() => setOpen(true)}>+ Add nutrition info</button>;
+  }
+  const field = (id: string, removable: boolean) => {
+    const n = nutrientById(id)!;
+    return (
+      <label key={id} className="block min-w-0">
+        <span className="flex items-center gap-1 text-xs font-medium text-ink-muted">
+          <span className="truncate">{n.label}</span>
+          {removable && (
+            <button type="button" className="ml-auto px-1 text-ink-muted hover:text-red-600" aria-label={`Remove ${n.label}`}
+              onClick={() => removeExtra(id)}>×</button>
+          )}
+        </span>
+        <span className="relative block">
+          <input className={`input pr-11 ${invalid(id) ? "border-red-400" : ""}`} inputMode="decimal" value={amounts[id] ?? ""}
+            onChange={(e) => set(id, e.target.value)} placeholder="–" aria-invalid={invalid(id)} />
+          <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-xs text-ink-muted">
+            {n.unit === "kcal" ? "cal" : n.unit}
+          </span>
+        </span>
+      </label>
+    );
+  };
+
+  return (
+    <fieldset className="space-y-3 rounded-lg border border-line p-3">
+      <legend className="px-1 text-sm font-semibold">Nutrition <span className="font-normal text-ink-muted">(per serving, optional)</span></legend>
+      <label className="flex items-center gap-2 text-sm"><span className="text-ink-muted">Makes</span>
+        <input className="input w-20!" inputMode="numeric" value={servings} onChange={(e) => onServings(e.target.value)}
+          placeholder="4" aria-label="Servings" />
+        <span className="text-ink-muted">servings</span>
+      </label>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{MACRO_IDS.map((id) => field(id, false))}</div>
+      {extras.length > 0 && (
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{extras.map((n) => field(n.id, true))}</div>
+      )}
+      {available.length > 0 && (
+        <select className="input w-auto!" value="" aria-label="Add a micronutrient"
+          onChange={(e) => { const id = e.target.value; if (id) setAdded((a) => [...a, id]); }}>
+          <option value="">+ Add vitamins, minerals and more…</option>
+          {MORE_GROUPS.map((g) => {
+            const opts = available.filter((n) => n.group === g);
+            return opts.length ? (
+              <optgroup key={g} label={NUTRIENT_GROUP_LABELS[g]}>
+                {opts.map((n) => <option key={n.id} value={n.id}>{n.label} ({n.unit})</option>)}
+              </optgroup>
+            ) : null;
+          })}
+        </select>
+      )}
+      {(Object.keys(amounts).some(invalid) || (servings.trim() && parseServings(servings) == null)) && (
+        <p className="text-xs text-red-600">Some amounts aren't numbers, so they won't be saved.</p>
+      )}
+    </fieldset>
+  );
+}
+
+/** Read-only nutrition panel on an opened meal card. */
+function NutritionFacts({ nutrition, servings }: { nutrition: Nutrition; servings: number | null }) {
+  const rows = nutritionRows(nutrition);
+  const top = rows.filter((r) => ["calories", "protein", "carbs", "fat"].includes(r.nutrient.id));
+  const rest = rows.filter((r) => !top.includes(r));
+  const split = macroSplit(nutrition);
+  return (
+    <div>
+      <h3 className="mb-1 font-semibold">
+        Nutrition <span className="font-normal text-ink-muted">per serving{servings ? ` · makes ${servings}` : ""}</span>
+      </h3>
+      {top.length > 0 && (
+        <div className="mb-2 grid grid-cols-4 gap-2">
+          {top.map((r) => (
+            <div key={r.nutrient.id} className="rounded-md bg-surface px-2 py-1.5 text-center">
+              <div className="font-semibold tabular-nums">{formatAmount(r.amount)}<span className="ml-0.5 text-xs font-normal text-ink-muted">{r.nutrient.unit === "kcal" ? "" : r.nutrient.unit}</span></div>
+              <div className="text-xs text-ink-muted">{r.nutrient.label}</div>
+            </div>
+          ))}
+        </div>
+      )}
+      {split && (
+        <p className="mb-2 text-xs text-ink-muted">Calories from {split.protein}% protein · {split.carbs}% carbs · {split.fat}% fat</p>
+      )}
+      {rest.length > 0 && (
+        <table className="w-full text-sm">
+          <tbody className="divide-y divide-line">
+            {rest.map((r) => (
+              <tr key={r.nutrient.id}>
+                <td className="py-1">{r.nutrient.label}</td>
+                <td className="py-1 text-right tabular-nums">{formatNutrient(r.nutrient.id, r.amount)}</td>
+                <td className="w-14 py-1 text-right tabular-nums text-ink-muted">{r.dv != null ? `${r.dv}%` : ""}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {rest.some((r) => r.dv != null) && <p className="mt-1 text-xs text-ink-muted">% is of the daily value on US food labels.</p>}
     </div>
   );
 }
