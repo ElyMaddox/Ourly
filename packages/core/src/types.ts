@@ -16,6 +16,8 @@ export interface Profile {
   theme: string;
   /** Unit GymView shows weights in; distances follow (lb → miles, kg → km). */
   weight_unit: WeightUnit;
+  /** Tab keys this person turned off (see tabs.ts). Unknown keys are ignored. */
+  hidden_tabs: string[];
 }
 
 export interface Family {

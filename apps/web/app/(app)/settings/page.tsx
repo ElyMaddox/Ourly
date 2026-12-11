@@ -7,6 +7,7 @@ import { getSupabase } from "@/lib/supabase";
 import { useAppData } from "@/lib/useAppData";
 import { ThemePicker } from "@/components/ThemePicker";
 import { NotificationSettings } from "@/components/NotificationSettings";
+import { TabSettings } from "@/components/TabSettings";
 import { disablePush } from "@/lib/push";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -145,6 +146,8 @@ export default function SettingsPage() {
           </div>
         </form>
       </section>
+
+      <TabSettings me={me} />
 
       <section className="card space-y-3 p-4">
         <h2 className="font-semibold">Event type colors</h2>
