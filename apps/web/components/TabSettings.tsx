@@ -34,7 +34,7 @@ export function TabSettings({ me }: { me: Profile }) {
       <p className="text-sm text-ink-muted">Choose which tabs show in your top bar. This only changes your view; your family keeps theirs.</p>
       {!ready && (
         <p className="rounded-md bg-surface-muted p-2 text-sm text-ink-muted">
-          Needs a one-time database update: run <code className="break-all font-mono">supabase/migrations/20261211220000_period_tracker.sql</code> in the Supabase SQL Editor.
+          Needs a one-time database update: run <code className="break-all font-mono">supabase/migrations/20261211230000_period_tracker.sql</code> in the Supabase SQL Editor.
         </p>
       )}
       {error && <p role="alert" className="rounded-md bg-red-50 p-2 text-sm text-red-700">{error}</p>}

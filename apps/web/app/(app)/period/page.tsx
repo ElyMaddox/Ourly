@@ -71,7 +71,7 @@ export default function PeriodPage() {
           <h2>Almost ready</h2>
           <p className="text-ink-muted">
             The period tracker needs a one-time database update. Run{" "}
-            <code className="break-all font-mono">supabase/migrations/20261211220000_period_tracker.sql</code> in the Supabase SQL
+            <code className="break-all font-mono">supabase/migrations/20261211230000_period_tracker.sql</code> in the Supabase SQL
             Editor, then reload this page.
           </p>
         </section>
