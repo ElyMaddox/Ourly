@@ -19,3 +19,5 @@ export * from "./quickAdd";
 export * from "./reminders";
 export * from "./recipeScan";
 export * from "./travel";
+export * from "./tabs";
+export * from "./period";

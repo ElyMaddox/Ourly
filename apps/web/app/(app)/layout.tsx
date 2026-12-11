@@ -1,4 +1,5 @@
 "use client";
+import { visibleTabs } from "@ourly/core";
 import { useProfile, useRealtimeItems } from "@ourly/data";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -8,29 +9,21 @@ import { Avatar } from "@/components/Avatar";
 import { applyTheme } from "@/lib/theme";
 import { registerServiceWorker } from "@/lib/push";
 
-const NAV = [
-  { href: "/calendar", label: "Planner" },
-  { href: "/shopping", label: "Shopping" },
-  { href: "/meals", label: "Meals" },
-  { href: "/travel", label: "Travel" },
-  { href: "/gym", label: "Gym" },
-  { href: "/budget", label: "Budget" },
-  { href: "/family", label: "Family" },
-  { href: "/settings", label: "Settings" },
-];
 
 function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const profile = useProfile();
   useRealtimeItems();
   const theme = profile.data?.theme;
+  // Tabs this person turned off in Settings stay reachable by link, just not in the bar.
+  const tabs = visibleTabs(profile.data?.hidden_tabs);
   useEffect(() => { if (theme) applyTheme(theme); }, [theme]);
   return (
     <div className="flex h-full flex-col">
       <header className="flex items-center gap-1 border-b border-line bg-surface/70 px-3 py-2 backdrop-blur sm:gap-4 sm:px-4">
         <Link href="/calendar" className="mr-1 font-display text-xl font-bold tracking-tight text-accent max-sm:hidden">Ourly</Link>
         <nav className="flex gap-0.5 overflow-x-auto" aria-label="Main">
-          {NAV.map((n) => (
+          {tabs.map((n) => (
             <Link key={n.href} href={n.href} aria-current={pathname.startsWith(n.href) ? "page" : undefined}
               className={`whitespace-nowrap rounded-md px-2 py-1.5 text-sm font-medium sm:px-2.5 ${pathname.startsWith(n.href) ? "bg-accent-soft font-semibold text-accent" : "text-ink-muted hover:bg-surface-muted hover:text-ink"}`}>
               {n.label}

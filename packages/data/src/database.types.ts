@@ -608,6 +608,42 @@ export type Database = {
         };
         Relationships: [];
       };
+      period_days: {
+        Row: {
+          created_at: string;
+          day: string;
+          flow: string | null;
+          id: string;
+          mood: string | null;
+          notes: string | null;
+          symptoms: string[];
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          day: string;
+          flow?: string | null;
+          id?: string;
+          mood?: string | null;
+          notes?: string | null;
+          symptoms?: string[];
+          updated_at?: string;
+          user_id?: string;
+        };
+        Update: {
+          created_at?: string;
+          day?: string;
+          flow?: string | null;
+          id?: string;
+          mood?: string | null;
+          notes?: string | null;
+          symptoms?: string[];
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       plaid_tokens: {
         Row: {
           connection_id: string;
@@ -635,6 +671,7 @@ export type Database = {
           avatar_color: string;
           created_at: string;
           display_name: string;
+          hidden_tabs: string[];
           id: string;
           plaid_enabled: boolean;
           theme: string;
@@ -647,6 +684,7 @@ export type Database = {
           avatar_color?: string;
           created_at?: string;
           display_name?: string;
+          hidden_tabs?: string[];
           id: string;
           plaid_enabled?: boolean;
           theme?: string;
@@ -659,6 +697,7 @@ export type Database = {
           avatar_color?: string;
           created_at?: string;
           display_name?: string;
+          hidden_tabs?: string[];
           id?: string;
           plaid_enabled?: boolean;
           theme?: string;
