@@ -214,27 +214,30 @@ export type Database = {
       };
       budget_incomes: {
         Row: {
-          amount_cents: number;
+          amount_cents: number | null;
           created_at: string;
           created_by: string;
           family_id: string | null;
           id: string;
+          leftover_cents: number | null;
           user_id: string | null;
         };
         Insert: {
-          amount_cents: number;
+          amount_cents?: number | null;
           created_at?: string;
           created_by?: string;
           family_id?: string | null;
           id?: string;
+          leftover_cents?: number | null;
           user_id?: string | null;
         };
         Update: {
-          amount_cents?: number;
+          amount_cents?: number | null;
           created_at?: string;
           created_by?: string;
           family_id?: string | null;
           id?: string;
+          leftover_cents?: number | null;
           user_id?: string | null;
         };
         Relationships: [];
@@ -828,7 +831,7 @@ export type Database = {
           pay_day: number | null;
           saved_cents: number;
           start_cents: number | null;
-          target_cents: number;
+          target_cents: number | null;
           target_date: string | null;
           user_id: string | null;
         };
@@ -844,7 +847,7 @@ export type Database = {
           pay_day?: number | null;
           saved_cents?: number;
           start_cents?: number | null;
-          target_cents: number;
+          target_cents?: number | null;
           target_date?: string | null;
           user_id?: string | null;
         };
@@ -860,7 +863,7 @@ export type Database = {
           pay_day?: number | null;
           saved_cents?: number;
           start_cents?: number | null;
-          target_cents?: number;
+          target_cents?: number | null;
           target_date?: string | null;
           user_id?: string | null;
         };

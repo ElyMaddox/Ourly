@@ -2,6 +2,7 @@
 import {
   accountLabel,
   addDaysToKey,
+  budgetTotals,
   formatMoney,
   goalForecast,
   goalProgress,
@@ -10,15 +11,16 @@ import {
   isLiability,
   monthLabel,
   shiftMonth,
+  splitLeftover,
   summarizeSpending,
   type BankAccount,
   type GoalKind,
   type SavingsGoal,
 } from "@ourly/core";
-import { deleteGoal, saveGoal, useBudgetMutation, useGoals, useTransactions, type GoalDraft } from "@ourly/data";
+import { deleteGoal, saveGoal, setLeftover, useBudgetMutation, useGoals, useIncomes, useTransactions, type GoalDraft } from "@ourly/data";
 import { useMemo, useState } from "react";
 import { ForecastChart, GOAL_COLORS, type ForecastSeries } from "./ForecastChart";
-import { parseMoney, type BudgetCtx } from "./shared";
+import { parseMoney, scopeBudgets, type BudgetCtx } from "./shared";
 
 const HORIZONS = [12, 24, 60] as const;
 
@@ -34,7 +36,7 @@ export function PlanView({ ctx, openAccounts }: { ctx: BudgetCtx; openAccounts: 
     ctx.scope.kind === "mine" ? g.user_id === ctx.me : g.family_id === ctx.scope.familyId);
   const planned = goals.reduce((s, g) => {
     const p = goalProgress(g, g.account_id ? ctx.accountById.get(g.account_id) : undefined, ctx.today);
-    return s + (p.remaining > 0 ? p.monthly : 0);
+    return s + (p.remaining > 0 || p.open ? p.monthly : 0);
   }, 0);
 
   // What's usually left over: income minus spending over the last 3 full months.
@@ -47,6 +49,15 @@ export function PlanView({ ctx, openAccounts }: { ctx: BudgetCtx; openAccounts: 
     return Math.round((s.income - s.spent) / 3);
   }, [txQ.data, ctx.spendingIds, ctx.categories, range.start]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // What you said is left over each month, and what Budgets suggests (income minus limits).
+  const incomesQ = useIncomes();
+  const incomeRow = (incomesQ.data ?? []).find((i) =>
+    ctx.scope.kind === "mine" ? i.user_id === ctx.me : i.family_id === ctx.scope.familyId);
+  const entered = incomeRow?.leftover_cents ?? null;
+  const budgetPlanned = budgetTotals(scopeBudgets(ctx), { spent: 0, income: 0, byCategory: [], count: 0 }, null).planned;
+  const fromBudget = incomeRow?.amount_cents != null && budgetPlanned > 0 ? incomeRow.amount_cents - budgetPlanned : null;
+  const available = entered ?? leftOver;
+
   const loans = ctx.balanceAccounts.filter((a) => isLiability(a.type) && (a.current_cents ?? 0) > 0);
   const unplannedLoans = loans.filter((a) => a.manual && !goals.some((g) => g.account_id === a.id));
   const startNew = (p: Partial<GoalDraft> | null = null) => { setPreset(p); setEditing("new"); };
@@ -56,7 +67,7 @@ export function PlanView({ ctx, openAccounts }: { ctx: BudgetCtx; openAccounts: 
     return {
       id: g.id, name: g.name, color: colorOf(g.id), kind: g.kind,
       points: goalForecast(g, account, ctx.today, horizon),
-      target: g.kind === "save" ? g.target_cents : undefined,
+      target: g.kind === "save" ? g.target_cents ?? undefined : undefined,
     };
   });
 
@@ -65,13 +76,26 @@ export function PlanView({ ctx, openAccounts }: { ctx: BudgetCtx; openAccounts: 
       <section className="grid gap-2 sm:grid-cols-3">
         <Tile label="Planned each month" value={formatMoney(planned, "USD", { whole: true })}
           hint={`${goals.length} goal${goals.length === 1 ? "" : "s"}`} />
-        <Tile label="Usually left over" value={leftOver == null ? "…" : formatMoney(leftOver, "USD", { whole: true })}
-          hint={`Income minus spending, ${monthLabel(range.start).split(" ")[0]} to ${monthLabel(range.end).split(" ")[0]} average`} />
-        <Tile label={leftOver != null && planned > leftOver ? "Over what's left" : "Not yet planned"}
-          value={leftOver == null ? "…" : formatMoney(Math.abs(leftOver - planned), "USD", { whole: true })}
-          tone={leftOver != null && planned > leftOver ? "bad" : "neutral"}
-          hint={leftOver != null && planned > leftOver ? "Plans add up to more than you usually have left" : "Room for more saving or paying down"} />
+        {entered != null ? (
+          <Tile label="Left over each month" value={formatMoney(entered, "USD", { whole: true })} hint="What you entered below" />
+        ) : (
+          <Tile label="Usually left over" value={leftOver == null ? "…" : formatMoney(leftOver, "USD", { whole: true })}
+            hint={`Income minus spending, ${monthLabel(range.start).split(" ")[0]} to ${monthLabel(range.end).split(" ")[0]} average`} />
+        )}
+        <Tile label={available != null && planned > available ? "Over what's left" : "Not yet planned"}
+          value={available == null ? "…" : formatMoney(Math.abs(available - planned), "USD", { whole: true })}
+          tone={available != null && planned > available ? "bad" : "neutral"}
+          hint={available != null && planned > available
+            ? `Plans add up to more than you ${entered != null ? "have" : "usually have"} left`
+            : "Room for more saving or paying down"} />
       </section>
+
+      <LeftoverSplit ctx={ctx} entered={entered} fromBudget={fromBudget} average={leftOver} colorOf={colorOf}
+        items={goals.map((g) => {
+          const account = g.account_id ? ctx.accountById.get(g.account_id) : undefined;
+          const p = goalProgress(g, account, ctx.today);
+          return { item: { goal: g, account }, monthly: p.remaining > 0 || p.open ? p.monthly : 0 };
+        })} />
 
       {unplannedLoans.length > 0 && (
         <section className="card flex flex-wrap items-center gap-2 p-3 text-sm">
@@ -153,6 +177,98 @@ export function PlanView({ ctx, openAccounts }: { ctx: BudgetCtx; openAccounts: 
   );
 }
 
+/** Enter what's left over each month and see how it splits across the goals' monthly amounts. */
+function LeftoverSplit({ ctx, entered, fromBudget, average, items, colorOf }: {
+  ctx: BudgetCtx;
+  entered: number | null;
+  fromBudget: number | null;
+  average: number | null;
+  items: { item: { goal: SavingsGoal; account: BankAccount | undefined }; monthly: number }[];
+  colorOf: (id: string) => string;
+}) {
+  const owner = ctx.scope.kind === "mine" ? { userId: ctx.me } : { familyId: ctx.scope.familyId };
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState("");
+  const save = useBudgetMutation((sb, cents: number | null) => setLeftover(sb, owner, cents));
+  const cents = text.trim() === "0" ? 0 : parseMoney(text);
+  const money = (c: number) => formatMoney(c, "USD", { whole: true });
+  const startEdit = () => { setText(entered != null ? String(entered / 100) : ""); setEditing(true); };
+  const split = entered != null ? splitLeftover(entered, items) : null;
+  return (
+    <section className="card p-3 sm:p-4">
+      <div className="flex flex-wrap items-baseline gap-2">
+        <h2>Where your leftover goes</h2>
+        {entered != null && !editing && (
+          <>
+            <span className="text-sm text-ink-muted">{money(entered)} a month</span>
+            <button className="btn-ghost ml-auto text-xs text-ink-muted" onClick={startEdit}>Edit</button>
+          </>
+        )}
+      </div>
+      {editing || entered == null ? (
+        <form className="mt-2 flex flex-wrap items-center gap-2" onSubmit={(e) => {
+          e.preventDefault();
+          if (cents == null) return;
+          save.mutate(cents, { onSuccess: () => setEditing(false) });
+        }}>
+          <label className="text-sm text-ink-muted" htmlFor="plan-leftover">Left over each month $</label>
+          <input id="plan-leftover" className="input w-36" inputMode="decimal" placeholder="0" value={text}
+            onChange={(e) => setText(e.target.value)} />
+          <button className="btn-primary" type="submit" disabled={save.isPending || cents == null}>Save</button>
+          {fromBudget != null && fromBudget > 0 && (
+            <button className="btn-ghost text-sm" type="button" onClick={() => setText(String(Math.round(fromBudget / 100)))}>
+              Use {money(fromBudget)} from Budgets
+            </button>
+          )}
+          {average != null && average > 0 && (
+            <button className="btn-ghost text-sm" type="button" onClick={() => setText(String(Math.round(average / 100)))}>
+              Use {money(average)} usual
+            </button>
+          )}
+          {editing && entered != null && (
+            <button className="btn-ghost text-red-700" type="button" onClick={() => save.mutate(null, { onSuccess: () => setEditing(false) })}>Clear</button>
+          )}
+          {editing && <button className="btn-ghost" type="button" onClick={() => setEditing(false)}>Cancel</button>}
+          {save.error && <span className="w-full text-xs text-red-700">{save.error.message}</span>}
+          {!editing && (
+            <p className="w-full text-xs text-ink-muted">
+              Enter what you have left each month after spending, and see how much of it each goal takes.
+              {fromBudget != null && " \"From Budgets\" is your monthly income minus your budget limits."}
+            </p>
+          )}
+        </form>
+      ) : split && (
+        <ul className="mt-2 space-y-2">
+          {split.rows.map(({ item: { goal: g, account }, monthly, share }) => (
+            <li key={g.id} className="text-sm">
+              <div className="flex items-baseline gap-2">
+                <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: colorOf(g.id) }} />
+                <span className="min-w-0 flex-1 truncate">
+                  {g.name}
+                  {account && <span className="text-xs text-ink-muted"> · {accountLabel(account)}</span>}
+                </span>
+                <span className="tabular-nums">{money(monthly)}</span>
+                <span className="w-10 text-right text-xs text-ink-muted tabular-nums">{share == null ? "—" : `${Math.round(share * 100)}%`}</span>
+              </div>
+              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-surface-muted">
+                <div className="h-full rounded-full" style={{ width: `${Math.min(1, share ?? 0) * 100}%`, background: colorOf(g.id) }} />
+              </div>
+            </li>
+          ))}
+          {split.rows.length === 0 && <li className="text-sm text-ink-muted">No goals have a monthly amount yet.</li>}
+          <li className={`flex items-baseline gap-2 border-t border-line pt-2 text-sm ${split.unassigned < 0 ? "text-red-700" : ""}`}>
+            <span className="flex-1 font-medium">{split.unassigned < 0 ? "Over what's left" : "Not assigned yet"}</span>
+            <span className="tabular-nums">{money(Math.abs(split.unassigned))}</span>
+            <span className="w-10 text-right text-xs tabular-nums opacity-70">
+              {entered! > 0 ? `${Math.round((Math.abs(split.unassigned) / entered!) * 100)}%` : "—"}
+            </span>
+          </li>
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function Tile({ label, value, hint, tone = "neutral" }: { label: string; value: string; hint?: string; tone?: "neutral" | "bad" }) {
   return (
     <div className="card p-3">
@@ -178,7 +294,7 @@ function GoalCard({ goal: g, account, today, color, accounts, onEdit }: {
   const [amount, setAmount] = useState("");
   const [open, setOpen] = useState(false);
   const payoff = g.kind === "payoff";
-  const done = p.remaining === 0;
+  const done = !p.open && p.remaining === 0;
   const bar = done ? "bg-emerald-600" : p.onTrack === false ? "bg-amber-500" : payoff ? "bg-sky-600" : "bg-accent";
   return (
     <section className={`card p-3 sm:p-4 ${open ? "sm:col-span-2" : ""}`}>
@@ -204,22 +320,32 @@ function GoalCard({ goal: g, account, today, color, accounts, onEdit }: {
       <div className="mt-3 flex items-baseline justify-between gap-2 text-sm">
         <span className="font-semibold tabular-nums">{formatMoney(p.done, "USD", { whole: true })}</span>
         <span className="text-xs text-ink-muted tabular-nums">
-          {payoff ? "paid of " : "of "}{formatMoney(p.target, "USD", { whole: true })}
+          {p.open ? "saved, no target" : <>{payoff ? "paid of " : "of "}{formatMoney(p.target, "USD", { whole: true })}</>}
         </span>
       </div>
-      <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-surface-muted" role="progressbar"
+      {!p.open && <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-surface-muted" role="progressbar"
         aria-valuenow={Math.round(p.ratio * 100)} aria-valuemin={0} aria-valuemax={100}>
         <div className={`h-full rounded-full ${bar}`} style={{ width: `${p.ratio * 100}%` }} />
-      </div>
+      </div>}
       <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
-        <dt className="text-ink-muted">{payoff ? "Still owed" : "To go"}</dt>
-        <dd className="text-right tabular-nums">{formatMoney(p.remaining, "USD", { whole: true })}</dd>
+        {!p.open && (
+          <>
+            <dt className="text-ink-muted">{payoff ? "Still owed" : "To go"}</dt>
+            <dd className="text-right tabular-nums">{formatMoney(p.remaining, "USD", { whole: true })}</dd>
+          </>
+        )}
         <dt className="text-ink-muted">Plan</dt>
         <dd className="text-right tabular-nums">
           {p.monthly ? `${formatMoney(p.monthly, "USD", { whole: true })}/mo` : "No monthly amount"}
           {p.auto && !done && <span className="text-ink-muted"> (from date)</span>}
         </dd>
-        {!done && (
+        {p.open && p.monthly > 0 && (
+          <>
+            <dt className="text-ink-muted">In a year</dt>
+            <dd className="text-right tabular-nums">{formatMoney(p.done + 12 * p.monthly, "USD", { whole: true })}</dd>
+          </>
+        )}
+        {!done && !p.open && (
           <>
             <dt className="text-ink-muted">{payoff ? "Paid off by" : "Reached by"}</dt>
             <dd className="text-right">
@@ -227,13 +353,13 @@ function GoalCard({ goal: g, account, today, color, accounts, onEdit }: {
             </dd>
           </>
         )}
-        {g.target_date && !done && p.neededThisMonth != null && (
+        {g.target_date && !done && !p.open && p.neededThisMonth != null && (
           <>
             <dt className="text-ink-muted">Rest of this month</dt>
             <dd className="text-right tabular-nums">{formatMoney(p.neededThisMonth, "USD", { whole: true })}</dd>
           </>
         )}
-        {g.target_date && !done && !p.auto && (
+        {g.target_date && !done && !p.open && !p.auto && (
           <>
             <dt className="text-ink-muted">Needed by {monthLabel(g.target_date)}</dt>
             <dd className={`text-right tabular-nums ${p.onTrack === false ? "font-medium text-amber-700" : ""}`}>
@@ -287,6 +413,7 @@ function GoalForm({ ctx, goal, preset, onDone }: {
   const [accountId, setAccountId] = useState(init.account_id ?? "");
   const cents = (v: number | null | undefined) => (v ? (v / 100).toFixed(2) : "");
   const [target, setTarget] = useState(cents(goal ? (goal.kind === "payoff" ? goal.start_cents ?? goal.target_cents : goal.target_cents) : null));
+  const noTarget = kind === "save" && !target.trim();
   const [saved, setSaved] = useState(cents(goal?.saved_cents));
   const [monthly, setMonthly] = useState(cents(init.monthly_cents));
   const [date, setDate] = useState(init.target_date ?? "");
@@ -312,11 +439,12 @@ function GoalForm({ ctx, goal, preset, onDone }: {
       onSubmit={(e) => {
         e.preventDefault();
         const owed = account?.current_cents ?? 0;
-        const t = targetFromAccount ? owed : parseMoney(target);
+        const t = targetFromAccount ? owed : noTarget ? null : parseMoney(target);
         const m = monthly.trim() ? parseMoney(monthly) : null;
         const s = saved.trim() ? Number(saved.replace(/[$,\s]/g, "")) : 0;
         if (!name.trim()) return setErr("Give it a name.");
-        if (!t) return setErr(kind === "payoff" ? "Enter how much is owed." : "Enter a target amount.");
+        if (!t && !noTarget) return setErr(kind === "payoff" ? "Enter how much is owed." : "Target amount should be a number.");
+        if (noTarget && !m) return setErr("With no target, enter how much to put in each month.");
         if (monthly.trim() && !m) return setErr("Monthly amount should be a number.");
         if (!Number.isFinite(s) || s < 0) return setErr("Amount so far should be a number.");
         setErr(null);
@@ -331,7 +459,7 @@ function GoalForm({ ctx, goal, preset, onDone }: {
           start_cents: kind === "payoff" ? t : null,
           saved_cents: accountId ? 0 : Math.round(s * 100),
           monthly_cents: m,
-          target_date: date || null,
+          target_date: noTarget ? null : date || null,
         };
         if (goal) { draft.user_id = goal.user_id; draft.family_id = goal.family_id; }
         save.mutate(draft, { onSuccess: onDone });
@@ -362,7 +490,7 @@ function GoalForm({ ctx, goal, preset, onDone }: {
           Starts from the {formatMoney(account.current_cents ?? 0, account.currency)} owed now; progress follows the account's balance.
         </p>
       ) : (
-        <label className="text-xs text-ink-muted">{kind === "save" ? "Target amount" : "Amount owed at the start"}
+        <label className="text-xs text-ink-muted">{kind === "save" ? "Target amount (optional)" : "Amount owed at the start"}
           <input className="input mt-0.5" inputMode="decimal" value={target} placeholder="$0.00" onChange={(e) => setTarget(e.target.value)} />
         </label>
       )}
@@ -372,7 +500,7 @@ function GoalForm({ ctx, goal, preset, onDone }: {
         </label>
       )}
       <label className="text-xs text-ink-muted">Done by (optional)
-        <input className="input mt-0.5" type="date" value={date} min={ctx.today} onChange={(e) => setDate(e.target.value)} />
+        <input disabled={noTarget} title={noTarget ? "Needs a target amount" : undefined} className="input mt-0.5" type="date" value={date} min={ctx.today} onChange={(e) => setDate(e.target.value)} />
       </label>
       <label className="text-xs text-ink-muted">{kind === "save" ? "Put aside each month" : "Pay each month"}
         <input className="input mt-0.5" inputMode="decimal" value={monthly}
@@ -415,7 +543,7 @@ function GoalPayments({ goal: g, account, today, color }: { goal: SavingsGoal; a
     {
       id: "balance", name: payoff ? "Still owed" : "Balance", color, kind: payoff ? "payoff" : "save",
       points: [{ month: today, cents: start }, ...schedule.map((x) => ({ month: x.date, cents: x.balance }))],
-      target: payoff ? undefined : g.target_cents,
+      target: payoff ? undefined : g.target_cents ?? undefined,
     },
     {
       id: "paid", name: payoff ? "Paid so far" : "Put in", color: "#78716c", kind: "save",
@@ -478,6 +606,7 @@ function GoalPayments({ goal: g, account, today, color }: { goal: SavingsGoal; a
             </button>
           )}
           {schedule.length === 120 && <p className="text-xs text-ink-muted">Showing the first 10 years.</p>}
+          {p.open && <p className="text-xs text-ink-muted">No target, so this shows the next 12 months.</p>}
         </>
       )}
     </div>
