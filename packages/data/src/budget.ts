@@ -20,6 +20,7 @@ export const budgetKeys = {
   transactions: (r: DayRange) => ["budget", "transactions", r.start, r.end] as const,
   snapshots: (since: string) => ["budget", "snapshots", since] as const,
   budgets: ["budget", "limits"] as const,
+  incomes: ["budget", "incomes"] as const,
   goals: ["budget", "goals"] as const,
   payments: (accountId: string) => ["budget", "payments", accountId] as const,
 };
@@ -128,6 +129,37 @@ export async function setAccountShare(sb: OurlyClient, accountId: string, family
 export type BudgetTarget = string | null | { merchant: string; name: string };
 
 /** Set a monthly limit (amount null removes it). Owner is me or a family. */
+/** Expected monthly income for one person (user_id) or one family (family_id). */
+export interface BudgetIncome {
+  id: string;
+  user_id: string | null;
+  family_id: string | null;
+  amount_cents: number;
+}
+
+export async function fetchIncomes(sb: OurlyClient): Promise<BudgetIncome[]> {
+  return (check(await sb.from("budget_incomes").select("id, user_id, family_id, amount_cents")) as BudgetIncome[])
+    .map((b) => numify(b, "amount_cents"));
+}
+
+/** Set (or with null, clear) the expected monthly income for me or a family. */
+export async function setIncome(sb: OurlyClient, owner: { userId: string } | { familyId: string }, amountCents: number | null) {
+  let q = sb.from("budget_incomes").select("id");
+  q = "userId" in owner ? q.eq("user_id", owner.userId) : q.eq("family_id", owner.familyId);
+  const existing = check(await q.maybeSingle()) as { id: string } | null;
+  if (amountCents == null) {
+    if (existing) check(await sb.from("budget_incomes").delete().eq("id", existing.id));
+  } else if (existing) {
+    check(await sb.from("budget_incomes").update({ amount_cents: amountCents }).eq("id", existing.id));
+  } else {
+    check(await sb.from("budget_incomes").insert({
+      user_id: "userId" in owner ? owner.userId : null,
+      family_id: "familyId" in owner ? owner.familyId : null,
+      amount_cents: amountCents,
+    }));
+  }
+}
+
 export async function setBudget(
   sb: OurlyClient,
   owner: { userId: string } | { familyId: string },
@@ -321,6 +353,11 @@ export function useSnapshots(since: string) {
 export function useBudgets() {
   const sb = useClient();
   return useQuery({ queryKey: budgetKeys.budgets, queryFn: () => fetchBudgets(sb) });
+}
+
+export function useIncomes() {
+  const sb = useClient();
+  return useQuery({ queryKey: budgetKeys.incomes, queryFn: () => fetchIncomes(sb) });
 }
 
 export function useGoals() {

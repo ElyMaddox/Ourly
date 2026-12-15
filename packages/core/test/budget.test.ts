@@ -116,6 +116,7 @@ describe("plaid mapping", () => {
 
 import {
   addDaysToKey,
+  budgetTotals,
   categoryKeyForPlaid,
   dailySpending,
   limitProgress,
@@ -202,6 +203,36 @@ describe("spending", () => {
   it("totals per day", () => {
     const days = dailySpending([tx({ date: "2026-12-02", amount_cents: 100 }), tx({ date: "2026-12-02", amount_cents: 50 })], CATS, { start: "2026-12-01", end: "2026-12-03" });
     expect(days).toEqual([{ day: "2026-12-01", cents: 0 }, { day: "2026-12-02", cents: 150 }, { day: "2026-12-03", cents: 0 }]);
+  });
+});
+
+describe("budget totals", () => {
+  const range = monthRange("2026-12-01");
+  const lim = (category_id: string | null, amount_cents: number, merchant: string | null = null) =>
+    ({ id: `b-${category_id}-${merchant}`, user_id: "u1", family_id: null, category_id, merchant, amount_cents });
+  const summary = summarizeSpending([
+    tx({ amount_cents: 30000 }), // groceries
+    tx({ amount_cents: 12000, category_id: "cat-dining" }),
+    tx({ amount_cents: 5000, category_id: "cat-other" }), // no limit
+    tx({ amount_cents: -400000, category_id: "cat-income" }),
+  ], CATS, range);
+  it("sums category limits and projects what's left of income", () => {
+    const t = budgetTotals([lim("cat-groceries", 60000), lim("cat-dining", 10000), lim(null, 20000, "target")], summary, 500000);
+    expect(t.planned).toBe(70000);
+    expect(t.categoryPlanned).toBe(70000);
+    expect(t.spent).toBe(47000);
+    expect(t.received).toBe(400000);
+    // groceries counts in full (60k), dining is already over (12k), other has no limit (5k)
+    expect(t.projectedSpend).toBe(77000);
+    expect(t.leftover).toBe(500000 - 77000);
+  });
+  it("uses the overall limit when there is one", () => {
+    const t = budgetTotals([lim(null, 100000), lim("cat-groceries", 60000)], summary, 300000);
+    expect(t.planned).toBe(100000);
+    expect(t.categoryPlanned).toBe(60000);
+    expect(t.projectedSpend).toBe(100000);
+    expect(t.leftover).toBe(200000);
+    expect(budgetTotals([lim(null, 40000)], summary, null)).toMatchObject({ projectedSpend: 47000, leftover: null });
   });
 });
 
