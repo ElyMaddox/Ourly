@@ -751,7 +751,8 @@ export interface SavingsGoal {
   name: string;
   kind: GoalKind;
   account_id: UUID | null;
-  target_cents: number;
+  /** Save goals: null = no target, just a monthly amount put in (open-ended). */
+  target_cents: number | null;
   /** Payoff: owed when the goal started. */
   start_cents: number | null;
   /** Save goals with no account: put aside so far (by hand). Payoff goals with no account: paid so far. */
@@ -763,6 +764,8 @@ export interface SavingsGoal {
 }
 
 export interface GoalProgress {
+  /** A save goal with no target: it keeps going at the monthly amount. */
+  open: boolean;
   /** Saved, or paid off. */
   done: number;
   target: number;
@@ -822,12 +825,21 @@ export function monthsToPayoff(balanceCents: number, aprPercent: number, monthly
 
 export function goalProgress(goal: SavingsGoal, account: BankAccount | undefined, today: string): GoalProgress {
   let done: number, target: number;
+  const open = goal.kind === "save" && goal.target_cents == null;
+  if (open) {
+    const done = Math.max(0, account ? account.current_cents ?? 0 : goal.saved_cents);
+    const monthly = goal.monthly_cents ?? 0;
+    return {
+      open, done, target: 0, remaining: 0, ratio: 0, finishMonth: null,
+      neededMonthly: null, neededThisMonth: null, monthly, auto: false, onTrack: null,
+    };
+  }
   if (goal.kind === "payoff") {
-    target = goal.start_cents ?? goal.target_cents;
+    target = goal.start_cents ?? goal.target_cents ?? 0;
     const owed = account?.current_cents ?? Math.max(0, target - goal.saved_cents);
     done = Math.max(0, target - owed);
   } else {
-    target = goal.target_cents;
+    target = goal.target_cents ?? 0;
     done = Math.max(0, account ? account.current_cents ?? 0 : goal.saved_cents);
   }
   const remaining = Math.max(0, target - done);
@@ -840,7 +852,7 @@ export function goalProgress(goal: SavingsGoal, account: BankAccount | undefined
   const finishMonth = remaining === 0 ? `${today.slice(0, 8)}01`
     : Number.isFinite(months) ? shiftMonth(today, months) : null;
   return {
-    done, target, remaining,
+    open, done, target, remaining,
     ratio: target > 0 ? Math.min(1, done / target) : 0,
     finishMonth,
     neededMonthly,
@@ -849,6 +861,27 @@ export function goalProgress(goal: SavingsGoal, account: BankAccount | undefined
     auto,
     onTrack: neededMonthly != null && goal.monthly_cents != null ? monthly >= neededMonthly : null,
   };
+}
+
+export interface LeftoverShare<T> {
+  item: T;
+  monthly: number;
+  /** Part of the leftover (0..), null when there's no leftover to split. */
+  share: number | null;
+}
+
+/**
+ * How a month's leftover is split across goals' monthly amounts: each one's
+ * share, what's assigned in total, and what's left unassigned (negative when
+ * the plans add up to more than is left over).
+ */
+export function splitLeftover<T>(leftover: number, items: { item: T; monthly: number }[]) {
+  const rows: LeftoverShare<T>[] = items
+    .filter((x) => x.monthly > 0)
+    .map((x) => ({ ...x, share: leftover > 0 ? x.monthly / leftover : null }))
+    .sort((a, b) => b.monthly - a.monthly);
+  const assigned = rows.reduce((s, x) => s + x.monthly, 0);
+  return { rows, assigned, unassigned: leftover - assigned };
 }
 
 export interface ForecastPoint {
@@ -899,12 +932,13 @@ export interface ScheduledPayment {
  */
 export function goalSchedule(goal: SavingsGoal, account: BankAccount | undefined, today: string, max = 120): ScheduledPayment[] {
   const p = goalProgress(goal, account, today);
-  if (p.remaining <= 0 || p.monthly <= 0) return [];
+  if (p.open) max = Math.min(max, 12); // no end: show the next year
+  if ((!p.open && p.remaining <= 0) || p.monthly <= 0) return [];
   const day = String(goal.pay_day ?? 1).padStart(2, "0");
   const thisMonth = `${today.slice(0, 8)}${day}`;
   let date = thisMonth >= today ? thisMonth : `${shiftMonth(today, 1).slice(0, 8)}${day}`;
   const payoff = goal.kind === "payoff";
-  const target = goal.kind === "save" ? goal.target_cents : 0;
+  const target = goal.kind === "save" ? goal.target_cents ?? Infinity : 0;
   const r = (account?.apr ?? 0) / 100 / 365.25;
   const perDay = p.auto && goal.target_date ? requiredSaving(p.remaining, today, goal.target_date).perDay : 0;
   let balance = payoff ? p.remaining : p.done;

@@ -465,3 +465,29 @@ describe("goal schedule", () => {
     expect(s[1]!.balance).toBe(0);
   });
 });
+
+import { splitLeftover } from "../src";
+
+describe("open-ended goals and leftover split", () => {
+  const g = (over: Partial<SavingsGoal>): SavingsGoal => ({
+    id: "g", user_id: "u1", family_id: null, name: "Brokerage", kind: "save", account_id: null,
+    target_cents: null, start_cents: null, saved_cents: 500_00, monthly_cents: 1_000_00, target_date: null, ...over,
+  });
+  it("keeps going with no target", () => {
+    const p = goalProgress(g({}), undefined, "2026-12-10");
+    expect(p).toMatchObject({ open: true, done: 500_00, remaining: 0, monthly: 1_000_00, finishMonth: null });
+    const s = goalSchedule(g({ pay_day: 15 }), undefined, "2026-12-10");
+    expect(s).toHaveLength(12);
+    expect(s[0]).toMatchObject({ date: "2026-12-15", amount: 1_000_00, balance: 1_500_00 });
+    expect(s[11]!.balance).toBe(12_500_00);
+    expect(goalSchedule(g({ monthly_cents: null }), undefined, "2026-12-10")).toEqual([]);
+  });
+  it("splits the leftover by monthly amount", () => {
+    const r = splitLeftover(2_000_00, [{ item: "a", monthly: 500_00 }, { item: "b", monthly: 1_000_00 }, { item: "c", monthly: 0 }]);
+    expect(r.rows.map((x) => [x.item, x.share])).toEqual([["b", 0.5], ["a", 0.25]]);
+    expect(r.assigned).toBe(1_500_00);
+    expect(r.unassigned).toBe(500_00);
+    expect(splitLeftover(0, [{ item: "a", monthly: 100 }]).rows[0]!.share).toBeNull();
+    expect(splitLeftover(100, [{ item: "a", monthly: 300 }]).unassigned).toBe(-200);
+  });
+});

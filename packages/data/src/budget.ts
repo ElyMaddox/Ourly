@@ -129,35 +129,47 @@ export async function setAccountShare(sb: OurlyClient, accountId: string, family
 export type BudgetTarget = string | null | { merchant: string; name: string };
 
 /** Set a monthly limit (amount null removes it). Owner is me or a family. */
-/** Expected monthly income for one person (user_id) or one family (family_id). */
+/** Expected monthly income, and what's left over each month, for one person (user_id) or one family (family_id). */
 export interface BudgetIncome {
   id: string;
   user_id: string | null;
   family_id: string | null;
-  amount_cents: number;
+  amount_cents: number | null;
+  leftover_cents: number | null;
 }
 
 export async function fetchIncomes(sb: OurlyClient): Promise<BudgetIncome[]> {
-  return (check(await sb.from("budget_incomes").select("id, user_id, family_id, amount_cents")) as BudgetIncome[])
-    .map((b) => numify(b, "amount_cents"));
+  return (check(await sb.from("budget_incomes").select("id, user_id, family_id, amount_cents, leftover_cents")) as BudgetIncome[])
+    .map((b) => numify(b, "amount_cents", "leftover_cents"));
 }
 
-/** Set (or with null, clear) the expected monthly income for me or a family. */
-export async function setIncome(sb: OurlyClient, owner: { userId: string } | { familyId: string }, amountCents: number | null) {
-  let q = sb.from("budget_incomes").select("id");
+async function patchIncome(sb: OurlyClient, owner: { userId: string } | { familyId: string },
+  patch: { amount_cents: number | null } | { leftover_cents: number | null }) {
+  let q = sb.from("budget_incomes").select("id, amount_cents, leftover_cents");
   q = "userId" in owner ? q.eq("user_id", owner.userId) : q.eq("family_id", owner.familyId);
-  const existing = check(await q.maybeSingle()) as { id: string } | null;
-  if (amountCents == null) {
+  const existing = check(await q.maybeSingle()) as Pick<BudgetIncome, "id" | "amount_cents" | "leftover_cents"> | null;
+  const next = { amount_cents: existing?.amount_cents ?? null, leftover_cents: existing?.leftover_cents ?? null, ...patch };
+  if (next.amount_cents == null && next.leftover_cents == null) {
     if (existing) check(await sb.from("budget_incomes").delete().eq("id", existing.id));
   } else if (existing) {
-    check(await sb.from("budget_incomes").update({ amount_cents: amountCents }).eq("id", existing.id));
+    check(await sb.from("budget_incomes").update(patch).eq("id", existing.id));
   } else {
     check(await sb.from("budget_incomes").insert({
       user_id: "userId" in owner ? owner.userId : null,
       family_id: "familyId" in owner ? owner.familyId : null,
-      amount_cents: amountCents,
+      ...next,
     }));
   }
+}
+
+/** Set (or with null, clear) the expected monthly income for me or a family. */
+export function setIncome(sb: OurlyClient, owner: { userId: string } | { familyId: string }, amountCents: number | null) {
+  return patchIncome(sb, owner, { amount_cents: amountCents });
+}
+
+/** Set (or with null, clear) what's left over each month, for Plan. */
+export function setLeftover(sb: OurlyClient, owner: { userId: string } | { familyId: string }, cents: number | null) {
+  return patchIncome(sb, owner, { leftover_cents: cents });
 }
 
 export async function setBudget(
