@@ -821,6 +821,7 @@ export type Database = {
       savings_goals: {
         Row: {
           account_id: string | null;
+          apy: number | null;
           created_at: string;
           created_by: string | null;
           family_id: string | null;
@@ -837,6 +838,7 @@ export type Database = {
         };
         Insert: {
           account_id?: string | null;
+          apy?: number | null;
           created_at?: string;
           created_by?: string | null;
           family_id?: string | null;
@@ -853,6 +855,7 @@ export type Database = {
         };
         Update: {
           account_id?: string | null;
+          apy?: number | null;
           created_at?: string;
           created_by?: string | null;
           family_id?: string | null;
