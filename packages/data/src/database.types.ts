@@ -212,6 +212,33 @@ export type Database = {
         };
         Relationships: [];
       };
+      budget_incomes: {
+        Row: {
+          amount_cents: number;
+          created_at: string;
+          created_by: string;
+          family_id: string | null;
+          id: string;
+          user_id: string | null;
+        };
+        Insert: {
+          amount_cents: number;
+          created_at?: string;
+          created_by?: string;
+          family_id?: string | null;
+          id?: string;
+          user_id?: string | null;
+        };
+        Update: {
+          amount_cents?: number;
+          created_at?: string;
+          created_by?: string;
+          family_id?: string | null;
+          id?: string;
+          user_id?: string | null;
+        };
+        Relationships: [];
+      };
       budgets: {
         Row: {
           amount_cents: number;

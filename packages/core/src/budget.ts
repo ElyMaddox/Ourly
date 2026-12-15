@@ -459,6 +459,48 @@ export function limitProgress(spent: number, limit: number): LimitProgress {
   return { spent, limit, ratio, remaining: limit - spent, state: ratio > 1 ? "over" : ratio >= 0.8 ? "warn" : "ok" };
 }
 
+export interface BudgetTotals {
+  /** What the month's plan adds up to: the overall limit if set, else the category limits summed. */
+  planned: number;
+  /** Category limits summed (retailer limits left out, they overlap categories). */
+  categoryPlanned: number;
+  /** Spent so far this month. */
+  spent: number;
+  /** Income received so far this month. */
+  received: number;
+  /**
+   * Spending for the month if every limit is kept from here on: each limit counts
+   * in full (or what's already spent, if that's more), plus spending with no limit.
+   */
+  projectedSpend: number;
+  /** Expected income minus projectedSpend; null with no expected income. */
+  leftover: number | null;
+}
+
+/** Totals for the Budgets tab, and what's left of `expectedIncome` if the plan holds. */
+export function budgetTotals(budgets: Budget[], summary: SpendingSummary, expectedIncome: number | null): BudgetTotals {
+  const overall = overallBudget(budgets);
+  const limits = new Map<UUID, number>();
+  for (const b of budgets) if (b.category_id != null && !b.merchant) limits.set(b.category_id, b.amount_cents);
+  const categoryPlanned = [...limits.values()].reduce((a, c) => a + c, 0);
+  let projectedSpend: number;
+  if (overall) {
+    projectedSpend = Math.max(summary.spent, overall.amount_cents);
+  } else {
+    const spentBy = new Map(summary.byCategory.map((c) => [c.category.id, c.cents]));
+    projectedSpend = summary.spent;
+    for (const [id, limit] of limits) projectedSpend += Math.max(0, limit - Math.max(0, spentBy.get(id) ?? 0));
+  }
+  return {
+    planned: overall ? overall.amount_cents : categoryPlanned,
+    categoryPlanned,
+    spent: summary.spent,
+    received: summary.income,
+    projectedSpend,
+    leftover: expectedIncome == null ? null : expectedIncome - projectedSpend,
+  };
+}
+
 /**
  * How far through the month `today` is (0..1), to compare against spending
  * ("67% spent, 50% of the month gone"). 1 for a month that is over.
