@@ -761,6 +761,32 @@ export interface SavingsGoal {
   target_date: string | null;
   /** Day of the month payments happen (1-28); null = the 1st. */
   pay_day?: number | null;
+  /** Save goals: average yearly interest (APY, %) to forecast with; null = the account's rate, if any. */
+  apy?: number | null;
+}
+
+/** Yearly rate in % a goal grows (save) or accrues (payoff) at: its own APY, else the account's rate. */
+export function goalRate(goal: Pick<SavingsGoal, "kind" | "apy">, account: BankAccount | undefined): { percent: number; apy: boolean } {
+  if (goal.kind === "save" && goal.apy != null) return { percent: goal.apy, apy: true };
+  return { percent: account?.apr ?? 0, apy: false };
+}
+
+/** Interest per period of `days` (or a month when omitted) at the goal's rate. APY compounds to the period; an APR divides. */
+function periodRate(goal: Pick<SavingsGoal, "kind" | "apy">, account: BankAccount | undefined, days?: number): number {
+  const { percent, apy } = goalRate(goal, account);
+  if (!percent) return 0;
+  const fraction = days == null ? 1 / 12 : days / 365.25;
+  return apy ? Math.pow(1 + percent / 100, fraction) - 1 : (percent / 100) * fraction;
+}
+
+/** Months until savings of `start` reach `target`, adding `monthly` and interest at `r` a month. Infinity past 100 years. */
+export function monthsToSave(start: number, target: number, monthly: number, r: number): number {
+  let v = start;
+  for (let m = 0; m <= 1200; m++) {
+    if (v >= target) return m;
+    v = v * (1 + r) + monthly;
+  }
+  return Infinity;
 }
 
 export interface GoalProgress {
@@ -847,8 +873,9 @@ export function goalProgress(goal: SavingsGoal, account: BankAccount | undefined
   const neededMonthly = goal.target_date ? need?.perMonth ?? remaining : null;
   const auto = goal.monthly_cents == null && neededMonthly != null;
   const monthly = goal.monthly_cents ?? neededMonthly ?? 0;
-  const apr = goal.kind === "payoff" ? account?.apr ?? 0 : 0;
-  const months = monthsToPayoff(remaining, apr, monthly);
+  const months = goal.kind === "payoff"
+    ? monthsToPayoff(remaining, account?.apr ?? 0, monthly)
+    : monthsToSave(done, target, monthly, periodRate(goal, account));
   const finishMonth = remaining === 0 ? `${today.slice(0, 8)}01`
     : Number.isFinite(months) ? shiftMonth(today, months) : null;
   return {
@@ -899,7 +926,7 @@ export interface ForecastPoint {
  */
 export function goalForecast(goal: SavingsGoal, account: BankAccount | undefined, today: string, months: number): ForecastPoint[] {
   const p = goalProgress(goal, account, today);
-  const r = (account?.apr ?? 0) / 100 / 12;
+  const r = periodRate(goal, account);
   const monthly = p.monthly;
   let v = goal.kind === "payoff" ? p.remaining : p.done;
   const start = `${today.slice(0, 8)}01`;
@@ -939,7 +966,7 @@ export function goalSchedule(goal: SavingsGoal, account: BankAccount | undefined
   let date = thisMonth >= today ? thisMonth : `${shiftMonth(today, 1).slice(0, 8)}${day}`;
   const payoff = goal.kind === "payoff";
   const target = goal.kind === "save" ? goal.target_cents ?? Infinity : 0;
-  const r = (account?.apr ?? 0) / 100 / 365.25;
+  const rate = (days: number) => periodRate(goal, account, days);
   const perDay = p.auto && goal.target_date ? requiredSaving(p.remaining, today, goal.target_date).perDay : 0;
   let balance = payoff ? p.remaining : p.done;
   let contributed = 0;
@@ -947,7 +974,7 @@ export function goalSchedule(goal: SavingsGoal, account: BankAccount | undefined
   const out: ScheduledPayment[] = [];
   while (out.length < max) {
     const days = Math.max(0, daysIn({ start: prev, end: date }) - 1);
-    const interest = Math.round(balance * r * days);
+    const interest = Math.round(balance * rate(days));
     balance += interest;
     const left = payoff ? balance : Math.max(0, target - balance);
     if (left <= 0) break;

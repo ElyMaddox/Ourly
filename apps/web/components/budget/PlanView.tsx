@@ -6,6 +6,7 @@ import {
   formatMoney,
   goalForecast,
   goalProgress,
+  goalRate,
   goalSchedule,
   requiredSaving,
   isLiability,
@@ -126,7 +127,7 @@ export function PlanView({ ctx, openAccounts }: { ctx: BudgetCtx; openAccounts: 
         <section className="card p-3 sm:p-4">
           <div className="flex flex-wrap items-center gap-2">
             <h2>Forecast</h2>
-            <span className="text-xs text-ink-muted">At each goal's monthly amount, with the account's interest rate</span>
+            <span className="text-xs text-ink-muted">At each goal's monthly amount, with its APY or the account's interest rate</span>
             <div className="ml-auto flex gap-0.5 rounded-lg bg-surface-muted p-0.5" role="group" aria-label="How far ahead">
               {HORIZONS.map((h) => (
                 <button key={h} onClick={() => setHorizon(h)}
@@ -294,6 +295,7 @@ function GoalCard({ goal: g, account, today, color, accounts, onEdit }: {
   const [amount, setAmount] = useState("");
   const [open, setOpen] = useState(false);
   const payoff = g.kind === "payoff";
+  const rate = goalRate(g, account);
   const done = !p.open && p.remaining === 0;
   const bar = done ? "bg-emerald-600" : p.onTrack === false ? "bg-amber-500" : payoff ? "bg-sky-600" : "bg-accent";
   return (
@@ -308,6 +310,7 @@ function GoalCard({ goal: g, account, today, color, accounts, onEdit }: {
             {payoff ? "Paying off" : "Saving"}
             {account ? ` · ${accountLabel(account)}` : g.account_id ? " · account removed" : ""}
             {payoff && account?.apr ? ` · ${account.apr}% APR` : ""}
+            {!payoff && rate.percent ? ` · ${rate.percent}% ${rate.apy ? "APY" : "interest"}` : ""}
           </div>
         </div>
         {!done && (
@@ -342,7 +345,7 @@ function GoalCard({ goal: g, account, today, color, accounts, onEdit }: {
         {p.open && p.monthly > 0 && (
           <>
             <dt className="text-ink-muted">In a year</dt>
-            <dd className="text-right tabular-nums">{formatMoney(p.done + 12 * p.monthly, "USD", { whole: true })}</dd>
+            <dd className="text-right tabular-nums">{formatMoney(goalForecast(g, account, today, 12)[12]!.cents, "USD", { whole: true })}</dd>
           </>
         )}
         {!done && !p.open && (
@@ -417,6 +420,7 @@ function GoalForm({ ctx, goal, preset, onDone }: {
   const [saved, setSaved] = useState(cents(goal?.saved_cents));
   const [monthly, setMonthly] = useState(cents(init.monthly_cents));
   const [date, setDate] = useState(init.target_date ?? "");
+  const [apy, setApy] = useState(init.apy != null ? String(init.apy) : "");
   const [err, setErr] = useState<string | null>(null);
   const save = useBudgetMutation(saveGoal);
   const remove = useBudgetMutation((sb, id: string) => deleteGoal(sb, id));
@@ -447,6 +451,8 @@ function GoalForm({ ctx, goal, preset, onDone }: {
         if (noTarget && !m) return setErr("With no target, enter how much to put in each month.");
         if (monthly.trim() && !m) return setErr("Monthly amount should be a number.");
         if (!Number.isFinite(s) || s < 0) return setErr("Amount so far should be a number.");
+        const a = apy.trim() ? Number(apy.replace(/[%\s]/g, "")) : null;
+        if (a != null && (!Number.isFinite(a) || a < 0 || a > 100)) return setErr("APY should be a percent, like 4.2.");
         setErr(null);
         const draft: GoalDraft & { id?: string } = {
           id: goal?.id,
@@ -460,6 +466,7 @@ function GoalForm({ ctx, goal, preset, onDone }: {
           saved_cents: accountId ? 0 : Math.round(s * 100),
           monthly_cents: m,
           target_date: noTarget ? null : date || null,
+          apy: kind === "save" ? a : null,
         };
         if (goal) { draft.user_id = goal.user_id; draft.family_id = goal.family_id; }
         save.mutate(draft, { onSuccess: onDone });
@@ -507,6 +514,12 @@ function GoalForm({ ctx, goal, preset, onDone }: {
           placeholder={need ? `Auto: ${formatMoney(need.perMonth, "USD", { whole: true })}` : "$0.00"}
           onChange={(e) => setMonthly(e.target.value)} />
       </label>
+      {kind === "save" && (
+        <label className="text-xs text-ink-muted">Average APY (optional)
+          <input className="input mt-0.5" inputMode="decimal" value={apy}
+            placeholder={account?.apr ? `Account: ${account.apr}%` : "e.g. 4.2%"} onChange={(e) => setApy(e.target.value)} />
+        </label>
+      )}
       {need && (
         <p className="text-xs text-ink-muted sm:col-span-2">
           {monthly.trim() ? "Clear the monthly amount to have it worked out from the date: " : "Worked out from the date, and it updates as you go: "}

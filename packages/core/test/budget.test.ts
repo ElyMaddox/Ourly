@@ -491,3 +491,34 @@ describe("open-ended goals and leftover split", () => {
     expect(splitLeftover(100, [{ item: "a", monthly: 300 }]).unassigned).toBe(-200);
   });
 });
+
+import { goalRate, monthsToSave } from "../src";
+
+describe("goal APY", () => {
+  const g = (over: Partial<SavingsGoal>): SavingsGoal => ({
+    id: "g", user_id: "u1", family_id: null, name: "HYSA", kind: "save", account_id: null,
+    target_cents: null, start_cents: null, saved_cents: 10_000_00, monthly_cents: 0, target_date: null, ...over,
+  });
+  it("grows savings by the APY over a year", () => {
+    const f = goalForecast(g({ apy: 5 }), undefined, "2026-12-10", 12);
+    expect(f[12]!.cents).toBeGreaterThanOrEqual(10_499_00);
+    expect(f[12]!.cents).toBeLessThanOrEqual(10_501_00);
+    expect(goalForecast(g({}), undefined, "2026-12-10", 12)[12]!.cents).toBe(10_000_00);
+  });
+  it("prefers the goal's APY over the account rate, for save goals only", () => {
+    const a = acct({ id: "a", apr: 2 });
+    expect(goalRate(g({ apy: 4 }), a)).toEqual({ percent: 4, apy: true });
+    expect(goalRate(g({}), a)).toEqual({ percent: 2, apy: false });
+    expect(goalRate(g({ kind: "payoff", apy: 4 }), a)).toEqual({ percent: 2, apy: false });
+  });
+  it("reaches a target sooner with interest", () => {
+    expect(monthsToSave(0, 1_200_00, 100_00, 0)).toBe(12);
+    expect(monthsToSave(0, 1_200_00, 100_00, 0.01)).toBe(12);
+    expect(monthsToSave(0, 2_400_00, 100_00, 0.01)).toBeLessThan(24);
+    expect(goalProgress(g({ target_cents: 2_000_00, saved_cents: 0, monthly_cents: 100_00, apy: 12 }), undefined, "2026-12-10").finishMonth)
+      .toBe("2028-07-01"); // 19 months, vs 20 with no interest
+    expect(goalProgress(g({ target_cents: 2_000_00, saved_cents: 0, monthly_cents: 100_00 }), undefined, "2026-12-10").finishMonth)
+      .toBe("2028-08-01");
+    expect(goalSchedule(g({ target_cents: null, monthly_cents: 100_00, apy: 5 }), undefined, "2026-12-10")[1]!.interest).toBeGreaterThan(0);
+  });
+});

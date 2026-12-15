@@ -283,9 +283,9 @@ export async function deletePayment(sb: OurlyClient, id: string) {
 // ---------------------------------------------------------------------------
 export async function fetchGoals(sb: OurlyClient): Promise<SavingsGoal[]> {
   const rows = check(await sb.from("savings_goals")
-    .select("id, user_id, family_id, name, kind, account_id, target_cents, start_cents, saved_cents, monthly_cents, target_date, pay_day")
+    .select("id, user_id, family_id, name, kind, account_id, target_cents, start_cents, saved_cents, monthly_cents, target_date, pay_day, apy")
     .order("created_at")) as SavingsGoal[];
-  return rows.map((g) => numify(g, "target_cents", "start_cents", "saved_cents", "monthly_cents"));
+  return rows.map((g) => numify(g, "target_cents", "start_cents", "saved_cents", "monthly_cents", "apy"));
 }
 
 export type GoalDraft = Omit<SavingsGoal, "id">;
