@@ -3,6 +3,7 @@
  * client, so web, iPhone and scripts all share them. React hooks wrap these in
  * hooks.ts.
  */
+import { channelName } from "./channel";
 import {
   clampProgress,
   formatRule,
@@ -398,7 +399,7 @@ export { parseRule };
 /** Call `onChange` whenever an item the viewer can see changes. Returns unsubscribe. */
 export function subscribeToItems(sb: OurlyClient, onChange: () => void): () => void {
   const channel = sb
-    .channel("ourly-items")
+    .channel(channelName("ourly-items"))
     .on("postgres_changes", { event: "*", schema: "public", table: "items" }, onChange)
     .on("postgres_changes", { event: "*", schema: "public", table: "item_calendars" }, onChange)
     .on("postgres_changes", { event: "*", schema: "public", table: "item_assignees" }, onChange)

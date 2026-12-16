@@ -3,6 +3,7 @@
  * are shared with everyone in it, family_id null is personal (RLS enforces both).
  * Sending ingredients to the shopping list writes shopping_items rows.
  */
+import { channelName } from "./channel";
 import { cleanNutrition, mealNote, type Meal, type MealShoppingLine } from "@ourly/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
@@ -89,7 +90,7 @@ export async function sendMealsToShopping(
 
 export function subscribeToMeals(sb: OurlyClient, onChange: () => void): () => void {
   const channel = sb
-    .channel("ourly-meals")
+    .channel(channelName("ourly-meals"))
     .on("postgres_changes", { event: "*", schema: "public", table: "meals" }, onChange)
     .subscribe();
   return () => {

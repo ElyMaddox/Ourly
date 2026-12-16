@@ -2,6 +2,7 @@
  * Travel ideas data access. Same sharing as meals: a family's ideas are shared
  * with everyone in it, family_id null is personal (RLS enforces both).
  */
+import { channelName } from "./channel";
 import { readChecklist, type TravelIdea, type tripCalendarDraft } from "@ourly/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
@@ -83,7 +84,7 @@ export async function deleteTravelIdea(sb: OurlyClient, id: string) {
 
 export function subscribeToTravel(sb: OurlyClient, onChange: () => void): () => void {
   const channel = sb
-    .channel("ourly-travel")
+    .channel(channelName("ourly-travel"))
     .on("postgres_changes", { event: "*", schema: "public", table: "travel_ideas" }, onChange)
     .subscribe();
   return () => {
