@@ -1,4 +1,4 @@
-import { URGENCY_LEVELS, formatDate, formatTime, parseQuickAdd, type UrgencyLevel } from "@ourly/core";
+import { URGENCY_LEVELS, calendarsForList, formatDate, formatTime, parseQuickAdd, type TodoList, type UrgencyLevel } from "@ourly/core";
 import { createItem, keys, useClient } from "@ourly/data";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -12,7 +12,13 @@ import { Field, IconButton, Text } from "./ui";
  * Type a to-do and hit return. `due` makes it due that day (all day). Without it,
  * a day or time at the end ("call vet tomorrow 3pm") sets the due date, like the website.
  */
-export function QuickAdd({ app, due, placeholder = "Add a to-do…" }: { app: AppData; due?: Date; placeholder?: string }) {
+export function QuickAdd({ app, due, placeholder = "Add a to-do…", list }: {
+  app: AppData;
+  due?: Date;
+  placeholder?: string;
+  /** File the new to-do under this list (a family list puts it on the family calendar). */
+  list?: TodoList;
+}) {
   const sb = useClient();
   const qc = useQueryClient();
   const c = useColors();
@@ -33,8 +39,8 @@ export function QuickAdd({ app, due, placeholder = "Add a to-do…" }: { app: Ap
             ? { due_at: due.toISOString(), all_day: true }
             : parsed?.due
               ? { due_at: parsed.due.toISOString(), all_day: parsed.allDay }
-              : {}) },
-        [app.personalCalendar.id],
+              : {}), ...(list ? { list_id: list.id } : {}) },
+        calendarsForList(list, app.calendars, app.personalCalendar.id),
       );
       success();
       setTitle("");

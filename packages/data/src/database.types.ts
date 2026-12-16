@@ -540,6 +540,7 @@ export type Database = {
           end_at: string | null;
           id: string;
           is_task: boolean;
+          list_id: string | null;
           notes: string | null;
           parent_id: string | null;
           progress: number;
@@ -560,6 +561,7 @@ export type Database = {
           end_at?: string | null;
           id?: string;
           is_task?: boolean;
+          list_id?: string | null;
           notes?: string | null;
           parent_id?: string | null;
           progress?: number;
@@ -580,6 +582,7 @@ export type Database = {
           end_at?: string | null;
           id?: string;
           is_task?: boolean;
+          list_id?: string | null;
           notes?: string | null;
           parent_id?: string | null;
           progress?: number;
@@ -914,6 +917,36 @@ export type Database = {
           quantity?: string | null;
           updated_at?: string;
           user_id?: string;
+        };
+        Relationships: [];
+      };
+      todo_lists: {
+        Row: {
+          created_at: string;
+          family_id: string | null;
+          icon: string | null;
+          id: string;
+          name: string;
+          owner_id: string;
+          sort_order: number;
+        };
+        Insert: {
+          created_at?: string;
+          family_id?: string | null;
+          icon?: string | null;
+          id?: string;
+          name: string;
+          owner_id?: string;
+          sort_order?: number;
+        };
+        Update: {
+          created_at?: string;
+          family_id?: string | null;
+          icon?: string | null;
+          id?: string;
+          name?: string;
+          owner_id?: string;
+          sort_order?: number;
         };
         Relationships: [];
       };

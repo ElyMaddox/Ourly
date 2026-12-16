@@ -4,21 +4,49 @@
  * Rows fill as progress moves; drag the strip under a row to set it. Press and hold
  * a row to move it to another urgency, schedule or unschedule it.
  */
-import { occurrenceOnDay, overdueTodos, type ItemWithLinks } from "@ourly/core";
-import { useTaskOverrides, useTodayTodos, useTodos } from "@ourly/data";
-import { useMemo, useState } from "react";
+import {
+  ALL_LISTS,
+  MAIN_LIST,
+  MAIN_LIST_NAME,
+  inListFilter,
+  listLabel,
+  occurrenceOnDay,
+  openCountsByList,
+  overdueTodos,
+  type ItemWithLinks,
+  type ListFilter,
+} from "@ourly/core";
+import { useTaskOverrides, useTodayTodos, useTodoLists, useTodos } from "@ourly/data";
+import { useCallback, useMemo, useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
 import type { AppData } from "@/lib/appData";
 import { usePref } from "@/lib/prefs";
 import { useColors } from "@/lib/theme";
 import { QuickAdd } from "../QuickAdd";
 import { TodoRow, useTodoActions } from "../TodoRow";
-import { Button, Card, Empty, ErrorNote, Segmented, SectionLabel, Text } from "../ui";
+import { Button, Card, Chip, Empty, ErrorNote, Segmented, SectionLabel, Text } from "../ui";
 
 export function TodoPanel({ app, show }: { app: AppData; show?: (item: ItemWithLinks) => boolean }) {
   const c = useColors();
-  const { groups, archived, isLoading, error, refetch, isFetching } = useTodos(app.archiveAfterDays, show);
-  const { today, data: allTasks } = useTodayTodos(app.tz, show);
+  // Named lists ("Cleaning", "Yard work"); made and edited on the website.
+  const todoLists = useTodoLists();
+  const lists = todoLists.lists;
+  const knownListIds = useMemo(() => new Set(lists.map((l) => l.id)), [lists]);
+  const [pickedList, setPickedList] = usePref<ListFilter>("todoList", ALL_LISTS);
+  const listFilter: ListFilter =
+    !todoLists.ready || lists.length === 0 ? ALL_LISTS : pickedList === ALL_LISTS || pickedList === MAIN_LIST || knownListIds.has(pickedList) ? pickedList : ALL_LISTS;
+  const currentList = lists.find((l) => l.id === listFilter);
+  const showInList = useCallback(
+    (item: ItemWithLinks) => (!show || show(item)) && inListFilter(item, listFilter, knownListIds),
+    [show, listFilter, knownListIds],
+  );
+  const { groups, archived, isLoading, error, refetch, isFetching } = useTodos(app.archiveAfterDays, showInList);
+  const { today, data: allTasks } = useTodayTodos(app.tz, showInList);
+  const listCounts = useMemo(() => openCountsByList((allTasks ?? []).filter((t) => !show || show(t)), knownListIds), [allTasks, show, knownListIds]);
+  const withCount = (label: string, f: ListFilter) => {
+    const n = listCounts.get(f) ?? 0;
+    return n ? `${label} ${n}` : label;
+  };
   const overrides = useTaskOverrides();
   const [tab, setTab] = usePref<"all" | "today">("todoTab", "all");
   const actions = useTodoActions(app.tz, tab === "today" ? "today" : "next");
@@ -27,8 +55,8 @@ export function TodoPanel({ app, show }: { app: AppData; show?: (item: ItemWithL
 
   const overdue = useMemo(() => {
     const list = overdueTodos(allTasks ?? [], new Date(), app.tz);
-    return show ? list.filter((n) => show(n.item)) : list;
-  }, [allTasks, app.tz, show]);
+    return list.filter((n) => showInList(n.item));
+  }, [allTasks, app.tz, showInList]);
   const openToday = today.filter((n) => {
     const o = n.item.rrule ? occurrenceOnDay(n.item, overrides, new Date(), app.tz) : null;
     return o ? !o.completedAt : !n.item.completed_at;
@@ -51,7 +79,16 @@ export function TodoPanel({ app, show }: { app: AppData; show?: (item: ItemWithL
         />
       }
     >
-      <QuickAdd app={app} />
+      {lists.length > 0 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} accessibilityLabel="To-do lists">
+          <Chip label="All lists" selected={listFilter === ALL_LISTS} onPress={() => setPickedList(ALL_LISTS)} />
+          <Chip label={withCount(MAIN_LIST_NAME, MAIN_LIST)} selected={listFilter === MAIN_LIST} onPress={() => setPickedList(MAIN_LIST)} />
+          {lists.map((l) => (
+            <Chip key={l.id} label={withCount(listLabel(l), l.id)} selected={listFilter === l.id} onPress={() => setPickedList(l.id)} />
+          ))}
+        </ScrollView>
+      )}
+      <QuickAdd app={app} list={currentList} placeholder={currentList ? `Add to ${currentList.name}…` : undefined} />
       <Segmented
         value={tab}
         onChange={setTab}

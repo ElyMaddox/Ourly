@@ -7,11 +7,17 @@
  * Both update the list instantly and save in the background.
  */
 import {
+  ALL_LISTS,
   URGENCY_LEVELS,
+  calendarsForList,
   clampProgress,
   formatDate,
   formatTime,
+  inListFilter,
+  listIdForNew,
+  listLabel,
   nextOpenOccurrence,
+  openCountsByList,
   occurrenceOnDay,
   overdueTodos,
   parseQuickAdd,
@@ -19,14 +25,17 @@ import {
   shownProgress,
   urgencyInfo,
   type ItemWithLinks,
+  type ListFilter,
   type Occurrence,
+  type TodoList,
   type TodoNode,
   type UrgencyLevel,
 } from "@ourly/core";
-import { createItem, keys, scheduleItem, setCompleted, setProgress, setUrgency, useClient, useTaskOverrides, useTodayTodos, useTodos } from "@ourly/data";
+import { createItem, keys, scheduleItem, setCompleted, setProgress, setUrgency, useClient, useTaskOverrides, useTodayTodos, useTodoLists, useTodos } from "@ourly/data";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "./Avatar";
+import { TodoListBar } from "./TodoListBar";
 import { useToast } from "./Toast";
 import type { EditorTarget } from "./ItemEditor";
 import type { AppData } from "@/lib/useAppData";
@@ -41,6 +50,8 @@ interface Actions {
   unschedule: (i: ItemWithLinks) => void;
   progress: (i: ItemWithLinks, value: number) => void;
   startMove: (i: ItemWithLinks, e: React.PointerEvent) => void;
+  /** The named list a to-do is filed under, when the panel shows every list. */
+  listOf: (i: ItemWithLinks) => TodoList | undefined;
 }
 
 interface MoveState {
@@ -59,14 +70,39 @@ export function TodoPanel({ app, onEdit, show }: {
   const sb = useClient();
   const qc = useQueryClient();
   const toast = useToast();
-  const { groups, archived, isLoading } = useTodos(app.me?.archive_after_days ?? 3, show);
-  const { today, data: allTasks } = useTodayTodos(app.tz, show);
+  // Named lists ("Cleaning", "Yard work"). Hidden until the database has them.
+  const todoLists = useTodoLists();
+  const lists = todoLists.lists;
+  const listById = useMemo(() => new Map(lists.map((l) => [l.id, l])), [lists]);
+  const knownListIds = useMemo(() => new Set(listById.keys()), [listById]);
+  const [pickedList, setPickedList] = useState<ListFilter>(ALL_LISTS);
+  useEffect(() => {
+    const saved = localStorage.getItem("ourly.todoList");
+    if (saved) setPickedList(saved);
+  }, []);
+  const pickList = (f: ListFilter) => { setPickedList(f); localStorage.setItem("ourly.todoList", f); };
+  // A remembered list that was deleted (or before lists load) falls back to showing everything.
+  const listFilter: ListFilter = !todoLists.ready
+    ? ALL_LISTS
+    : pickedList === ALL_LISTS || pickedList === "main" || knownListIds.has(pickedList)
+      ? (lists.length === 0 && pickedList === ALL_LISTS ? "main" : pickedList)
+      : ALL_LISTS;
+  const showInList = useCallback(
+    (item: ItemWithLinks) => (!show || show(item)) && inListFilter(item, listFilter, knownListIds),
+    [show, listFilter, knownListIds],
+  );
+  const { groups, archived, isLoading } = useTodos(app.me?.archive_after_days ?? 3, showInList);
+  const { today, data: allTasks } = useTodayTodos(app.tz, showInList);
+  const listCounts = useMemo(
+    () => openCountsByList((allTasks ?? []).filter((t) => !show || show(t)), knownListIds),
+    [allTasks, show, knownListIds],
+  );
   const overrides = useTaskOverrides();
   // Open one-off to-dos whose day has passed; shown on top of "Due today".
   const overdue = useMemo(() => {
     const list = overdueTodos(allTasks ?? [], new Date(), app.tz);
-    return show ? list.filter((n) => show(n.item)) : list;
-  }, [allTasks, app.tz, show]);
+    return list.filter((n) => showInList(n.item));
+  }, [allTasks, app.tz, showInList]);
   const [tab, setTab] = useState<"all" | "today">("all");
   useEffect(() => {
     if (localStorage.getItem("ourly.todoTab") === "today") setTab("today");
@@ -105,10 +141,17 @@ export function TodoPanel({ app, onEdit, show }: {
     setAdding(true);
     try {
       const parsed = parseQuickAdd(title, new Date(), app.tz);
+      // Added while a named list is showing: file it there (on the family calendar for a family list).
+      const listId = listIdForNew(listFilter);
+      const list = listId ? listById.get(listId) : undefined;
+      const calendarIds = calendarsForList(list, app.calendars, app.personalCalendar.id);
       await createItem(
         sb,
-        { title: parsed.title, is_task: true, urgency, time_zone: app.tz, due_at: parsed.due?.toISOString() ?? null, all_day: parsed.allDay },
-        [app.personalCalendar.id],
+        {
+          title: parsed.title, is_task: true, urgency, time_zone: app.tz, due_at: parsed.due?.toISOString() ?? null, all_day: parsed.allDay,
+          ...(listId ? { list_id: listId } : {}),
+        },
+        calendarIds,
       );
       setTitle("");
       await refresh();
@@ -186,12 +229,16 @@ export function TodoPanel({ app, onEdit, show }: {
       moveRef.current = m;
       setMove(m);
     },
+    listOf: (item) => (listFilter === ALL_LISTS && item.list_id ? listById.get(item.list_id) : undefined),
   };
+  const addPlaceholder = listFilter !== ALL_LISTS && listFilter !== "main" && listById.get(listFilter)
+    ? `Add to ${listById.get(listFilter)!.name}…`
+    : "Add a to-do…";
 
   return (
     <div className={`flex h-full flex-col ${move ? "cursor-grabbing select-none" : ""}`}>
       <form onSubmit={quickAdd} className="flex items-center gap-2 border-b border-line p-2">
-        <input className="input min-w-0 flex-1" placeholder="Add a to-do…" title="End with a day or time to set a due date, e.g. “tomorrow 3pm”" aria-label="New to-do" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <input className="input min-w-0 flex-1" placeholder={addPlaceholder} title="End with a day or time to set a due date, e.g. “tomorrow 3pm”" aria-label="New to-do" value={title} onChange={(e) => setTitle(e.target.value)} />
         <div className="flex gap-1">
           {URGENCY_LEVELS.map((u) => (
             <button type="button" key={u.level} title={u.label} aria-label={`Urgency: ${u.label}`} onClick={() => setNewUrgency(u.level)}
@@ -206,6 +253,9 @@ export function TodoPanel({ app, onEdit, show }: {
         <p className="border-b border-line bg-accent-soft/50 px-3 py-1 text-xs text-accent" aria-live="polite">
           Due {formatDate(quickDue.due!, app.tz, { weekday: "short", month: "short", day: "numeric" })}{quickDue.allDay ? "" : ` ${formatTime(quickDue.due!, app.tz)}`}
         </p>
+      )}
+      {todoLists.ready && (
+        <TodoListBar app={app} lists={lists} filter={listFilter} onPick={pickList} counts={listCounts} />
       )}
       <div className="flex items-center gap-1 border-b border-line px-2 py-1.5 text-sm" role="tablist">
         {(["all", "today"] as const).map((t) => (
@@ -313,6 +363,7 @@ function TodoRow({ node, app, actions, depth, moving }: {
   const overdue = !done && !!dueAt && dueAt.getTime() < Date.now();
   const shared = item.calendar_ids.some((id) => app.familyCalendarIds.has(id));
   const assignees = item.assignee_ids.map((id) => app.people.get(id)).filter((p) => !!p);
+  const list = depth === 0 ? actions.listOf(item) : undefined;
 
   // Progress drag: the bar clicks between 5% notches as you drag and stays where you let go.
   // Pressing doesn't move it; it moves by how far you drag. A tap jumps to the tapped notch.
@@ -382,6 +433,7 @@ function TodoRow({ node, app, actions, depth, moving }: {
                   {unknown && "⚠ "}{type.name}
                 </span>
               )}
+              {list && <span className="rounded bg-surface-muted px-1">{listLabel(list)}</span>}
               {when && <span className={overdue ? "font-medium text-red-600" : ""}>{when}</span>}
               {item.rrule && <span>↻</span>}
               {shared && <span>👪</span>}
