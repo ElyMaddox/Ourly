@@ -13,6 +13,7 @@ import {
 } from "@ourly/core";
 import {
   refreshBalances,
+  type RefreshResult,
   removeConnection,
   setAccountShare,
   updateBankAccount,
@@ -51,6 +52,7 @@ export function AccountsView({ data, ctx, families }: { data: BankData; ctx: Bud
           </button>
         )}
         {refreshAll.error && <span className="text-xs text-red-700">{refreshAll.error.message}</span>}
+        {refreshAll.data && <RefreshSummary result={refreshAll.data} connections={data.connections} />}
       </div>
       {families.length > 0 && groups.length > 0 && (
         <p className="text-sm text-ink-muted">
@@ -60,6 +62,20 @@ export function AccountsView({ data, ctx, families }: { data: BankData; ctx: Bud
       {groups.map((g) => <ConnectionCard key={g.connection.id} connection={g.connection} accounts={g.accounts} shares={data.shares} families={families} />)}
       <ManualAccounts me={ctx.me} today={ctx.today} accounts={mine.filter((a) => a.manual)} shares={data.shares} families={families} />
     </div>
+  );
+}
+
+/** What a "Refresh balances" press did, so a bank that failed or only had cached numbers isn't silent. */
+function RefreshSummary({ result, connections }: { result: RefreshResult; connections: BankConnection[] }) {
+  const name = (id: string) => connections.find((c) => c.id === id)?.institution_name ?? "A bank";
+  return (
+    <span className="text-xs text-ink-muted">
+      {result.failed.length === 0 && result.cached === 0 && "Balances are up to date."}
+      {result.failed.length === 0 && result.cached > 0 && `Updated. ${result.cached === 1 ? "One bank" : `${result.cached} banks`} only had Plaid's daily balance.`}
+      {result.failed.map((f) => (
+        <span key={f.connection_id} className="block text-red-700">{name(f.connection_id)} couldn't update: {f.message}</span>
+      ))}
+    </span>
   );
 }
 
