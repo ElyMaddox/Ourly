@@ -4,6 +4,7 @@
  * Mutations update the cache straight away so checking things off in the store
  * feels instant, and a realtime channel keeps family members' phones in step.
  */
+import { channelName } from "./channel";
 import type { ShoppingDraft, ShoppingItem } from "@ourly/core";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
@@ -70,7 +71,7 @@ export async function deleteShoppingItems(sb: OurlyClient, ids: string[]) {
 
 export function subscribeToShopping(sb: OurlyClient, onChange: () => void): () => void {
   const channel = sb
-    .channel("ourly-shopping")
+    .channel(channelName("ourly-shopping"))
     .on("postgres_changes", { event: "*", schema: "public", table: "shopping_items" }, onChange)
     .subscribe();
   return () => {

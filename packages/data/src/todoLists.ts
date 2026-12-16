@@ -4,6 +4,7 @@
  * todo_lists migration has run, the lists query reports `notSetUp` and the app
  * keeps working with the single main list.
  */
+import { channelName } from "./channel";
 import { cleanListName, sortLists, type TodoList } from "@ourly/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
@@ -79,7 +80,7 @@ export async function setItemList(sb: OurlyClient, itemId: string, listId: strin
 
 export function subscribeToTodoLists(sb: OurlyClient, onChange: () => void): () => void {
   const channel = sb
-    .channel("ourly-todo-lists")
+    .channel(channelName("ourly-todo-lists"))
     .on("postgres_changes", { event: "*", schema: "public", table: "todo_lists" }, onChange)
     .subscribe();
   return () => {
