@@ -86,6 +86,8 @@ export interface Item {
   due_at: string | null;
   completed_at: string | null;
   parent_id: UUID | null;
+  /** The to-do list it is filed under; null (or missing) = the main list. */
+  list_id?: UUID | null;
   /** Hand-set progress for to-dos, 0-100. */
   progress: number;
   rrule: string | null;

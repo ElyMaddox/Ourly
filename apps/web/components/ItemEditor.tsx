@@ -5,6 +5,7 @@
  */
 import {
   URGENCY_LEVELS,
+  MAIN_LIST_NAME,
   clampProgress,
   defaultReminderMinutes,
   reminderLabel,
@@ -24,9 +25,11 @@ import {
   editSeries,
   fetchMyItemReminders,
   setCompleted,
+  setItemList,
   setMyItemReminders,
   updateItem,
   useClient,
+  useTodoLists,
   type ItemDraft,
 } from "@ourly/data";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -37,7 +40,7 @@ import { Avatar } from "./Avatar";
 import { currentSubscription } from "@/lib/push";
 
 export type EditorTarget =
-  | { mode: "create"; start?: Date; end?: Date; allDay?: boolean; when?: When; isTask?: boolean; urgency?: UrgencyLevel }
+  | { mode: "create"; start?: Date; end?: Date; allDay?: boolean; when?: When; isTask?: boolean; urgency?: UrgencyLevel; listId?: string | null }
   | { mode: "edit"; item: ItemWithLinks; occurrence?: Occurrence; focusSchedule?: boolean };
 
 type When = "block" | "due" | "none";
@@ -78,6 +81,7 @@ function initialState(target: EditorTarget, app: AppData) {
       count: 10,
       calendarIds: app.personalCalendar ? [app.personalCalendar.id] : [],
       assigneeIds: [] as string[],
+      listId: target.listId ?? "",
     };
   }
   const { item, occurrence } = target;
@@ -114,6 +118,7 @@ function initialState(target: EditorTarget, app: AppData) {
     count: rule?.count ?? 10,
     calendarIds: item.calendar_ids,
     assigneeIds: item.assignee_ids,
+    listId: item.list_id ?? "",
   };
 }
 
@@ -134,6 +139,17 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
   const item = editing?.item ?? null;
   const occurrence = editing?.occurrence;
   const recurringOccurrence = !!(item?.rrule && occurrence);
+  const todoLists = useTodoLists();
+  /** Pick a list; a family list also puts the item on that family's calendar so everyone sees it. */
+  function pickList(listId: string) {
+    const list = todoLists.lists.find((l) => l.id === listId);
+    const famCal = list?.family_id ? app.familyCalendars.find((c) => c.family_id === list.family_id) : undefined;
+    setF((s) => ({
+      ...s,
+      listId,
+      calendarIds: famCal && !s.calendarIds.includes(famCal.id) ? [...s.calendarIds, famCal.id] : s.calendarIds,
+    }));
+  }
   const tz = app.tz;
 
   // Assignee choices: me + members of families whose calendar is selected.
@@ -200,6 +216,8 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
       all_day: false,
       rrule: null,
     };
+    // Only once the lists migration has run, so saving never sends a column the database lacks.
+    if (todoLists.ready) v.list_id = f.isTask ? f.listId || null : null;
     if (f.when === "block") {
       if (f.allDay) {
         v.all_day = true;
@@ -283,6 +301,8 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
       return run(async () => {
         // Before the edit, so a split-off part of the series copies the new reminders.
         await saveReminders(item.id, false);
+        // The list belongs to the whole series, whichever occurrence was edited.
+        if (todoLists.ready && (values.list_id ?? null) !== (item.list_id ?? null)) await setItemList(sb, item.id, values.list_id ?? null);
         await editSeries(sb, {
           item,
           originalStart: occurrence!.originalStart,
@@ -411,6 +431,18 @@ export function ItemEditor({ target, app, onClose }: { target: EditorTarget; app
                       </button>
                     ))}
                   </div>
+                </div>
+              )}
+
+              {f.isTask && todoLists.ready && todoLists.lists.length > 0 && !item?.parent_id && (
+                <div>
+                  <label className="label" htmlFor="item-list">List</label>
+                  <select id="item-list" className="input" value={f.listId} onChange={(e) => pickList(e.target.value)}>
+                    <option value="">{MAIN_LIST_NAME}</option>
+                    {todoLists.lists.map((l) => (
+                      <option key={l.id} value={l.id}>{l.icon ? `${l.icon} ` : ""}{l.name}</option>
+                    ))}
+                  </select>
                 </div>
               )}
 
