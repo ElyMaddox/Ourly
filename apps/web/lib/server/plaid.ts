@@ -122,11 +122,36 @@ export async function ownerTimeZone(userId: string): Promise<string> {
   return data?.time_zone || "America/New_York";
 }
 
-/** Fetch accounts and balances for one connection from Plaid and save them. */
-export async function syncAccounts(conn: { id: string; user_id: string }, accessToken: string): Promise<void> {
+/**
+ * Balances for one connection. /accounts/get is Plaid's cached copy (updated
+ * about once a day), so a refresh the person asked for asks the bank live with
+ * /accounts/balance/get. If the live call fails for a reason other than a
+ * broken login (Balance not enabled, the bank doesn't support it, a timeout),
+ * fall back to the cached copy so the refresh still saves what Plaid has.
+ */
+async function fetchAccounts(accessToken: string, live: boolean): Promise<{ accounts: PlaidAccountLike[]; live: boolean }> {
+  if (live) {
+    try {
+      const res = await plaid<{ accounts: PlaidAccountLike[] }>("/accounts/balance/get", { access_token: accessToken });
+      return { accounts: res.accounts, live: true };
+    } catch (e) {
+      if (!(e instanceof PlaidError) || connectionStatusFor(e.code) === "needs_login") throw e;
+      console.error("Live balance failed, using cached balances", e.code);
+    }
+  }
+  const res = await plaid<{ accounts: PlaidAccountLike[] }>("/accounts/get", { access_token: accessToken });
+  return { accounts: res.accounts, live: false };
+}
+
+/**
+ * Fetch accounts and balances for one connection from Plaid and save them.
+ * live: ask the bank for up-to-the-minute balances (a paid Plaid call), for refreshes the person starts.
+ * Returns whether the balances came live from the bank.
+ */
+export async function syncAccounts(conn: { id: string; user_id: string }, accessToken: string, opts: { live?: boolean } = {}): Promise<boolean> {
   const sb = adminClient();
   try {
-    const res = await plaid<{ accounts: PlaidAccountLike[] }>("/accounts/get", { access_token: accessToken });
+    const res = await fetchAccounts(accessToken, !!opts.live);
     const now = new Date();
     const rows = res.accounts.map((a) => plaidAccountToRow(a, { connection_id: conn.id, user_id: conn.user_id }, now));
     if (rows.length) {
@@ -146,6 +171,7 @@ export async function syncAccounts(conn: { id: string; user_id: string }, access
     check(await sb.from("bank_connections")
       .update({ status: "ok", error_code: null, last_synced_at: now.toISOString() })
       .eq("id", conn.id));
+    return res.live;
   } catch (e) {
     if (e instanceof PlaidError) {
       check(await sb.from("bank_connections")

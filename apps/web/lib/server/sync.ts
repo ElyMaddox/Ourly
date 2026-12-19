@@ -136,10 +136,14 @@ export async function syncTransactions(conn: { id: string; user_id: string }, ac
   return changed;
 }
 
-/** Balances, then transactions. Plaid errors mark the connection and are rethrown. */
-export async function syncConnection(conn: { id: string; user_id: string }, accessToken: string): Promise<number> {
-  await syncAccounts(conn, accessToken);
-  return syncTransactions(conn, accessToken);
+/** Balances, then transactions. Plaid errors mark the connection and are rethrown. live: see syncAccounts. */
+export async function syncConnection(
+  conn: { id: string; user_id: string },
+  accessToken: string,
+  opts: { live?: boolean } = {},
+): Promise<{ changed: number; live: boolean }> {
+  const live = await syncAccounts(conn, accessToken, opts);
+  return { changed: await syncTransactions(conn, accessToken), live };
 }
 
 /** Every connection in Ourly (cron). A failing bank doesn't stop the others. */

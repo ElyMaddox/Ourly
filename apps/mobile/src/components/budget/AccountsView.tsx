@@ -46,6 +46,11 @@ export function AccountsView({ data, ctx, families }: { data: BankData; ctx: Bud
         )}
       </View>
       <ErrorNote error={refreshAll.error} />
+      {refreshAll.data?.failed.map((f) => (
+        <Text key={f.connection_id} tone="danger" size={13}>
+          {data.connections.find((c) => c.id === f.connection_id)?.institution_name ?? "A bank"} couldn't update: {f.message}
+        </Text>
+      ))}
       {families.length > 0 && groups.length > 0 && (
         <Text tone="muted" size={14}>
           Accounts are private until you share them. <Text weight="bold" size={14}>Full</Text> shares the balance and every transaction;{" "}

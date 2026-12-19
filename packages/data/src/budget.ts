@@ -337,9 +337,16 @@ export function exchangePublicToken(
   return plaidRequest<{ connection_id: string }>(sb, "exchange", { public_token: publicToken, institution });
 }
 
-/** Pull fresh balances for every connection (or one). */
+export interface RefreshResult {
+  refreshed: number;
+  /** Banks that refreshed but only from Plaid's cached copy (live balance unavailable). */
+  cached: number;
+  failed: { connection_id: string; code: string; message: string }[];
+}
+
+/** Pull fresh balances for every connection (or one). Throws if the one named bank fails. */
 export function refreshBalances(sb: OurlyClient, connectionId?: string) {
-  return plaidRequest<{ refreshed: number }>(sb, "refresh", { connection_id: connectionId });
+  return plaidRequest<RefreshResult>(sb, "refresh", { connection_id: connectionId });
 }
 
 /** Disconnect a bank in Plaid and delete it and its accounts from Ourly. */
