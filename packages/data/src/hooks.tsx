@@ -10,7 +10,7 @@ import {
   type ItemWithLinks,
   type OccurrenceOverride,
 } from "@ourly/core";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
 import * as api from "./api";
 import type { OurlyClient } from "./api";
@@ -36,6 +36,7 @@ export const keys = {
   items: ["items"] as const,
   range: (r: DateRange) => ["items", "range", r.start.toISOString(), r.end.toISOString()] as const,
   tasks: ["items", "tasks"] as const,
+  taskOverrides: ["items", "task-overrides"] as const,
 };
 
 export function useProfile() {
@@ -133,13 +134,30 @@ export function useTaskOverrides() {
   const tasks = useQuery({ queryKey: keys.tasks, queryFn: () => api.fetchTasks(sb) });
   const ids = useMemo(() => (tasks.data ?? []).filter((t) => t.rrule).map((t) => t.id).sort(), [tasks.data]);
   const q = useQuery({
-    queryKey: [...keys.items, "task-overrides", ids.join(",")],
+    queryKey: [...keys.taskOverrides, ids.join(",")],
     queryFn: () => api.fetchOverrides(sb, ids),
     enabled: ids.length > 0,
   });
   return ids.length ? q.data ?? EMPTY_OVERRIDES : EMPTY_OVERRIDES;
 }
 const EMPTY_OVERRIDES: OccurrenceOverride[] = [];
+
+/** Show one occurrence as checked off (or not) right away, before the save and refetch finish. */
+export async function setCachedOccurrenceDone(qc: QueryClient, itemId: string, originalStart: Date, done: boolean) {
+  const filter = { queryKey: keys.taskOverrides };
+  await qc.cancelQueries(filter);
+  const completed_at = done ? new Date().toISOString() : null;
+  const at = originalStart.getTime();
+  qc.setQueriesData<OccurrenceOverride[]>(filter, (old) => {
+    if (!old) return old;
+    const same = (o: OccurrenceOverride) => o.item_id === itemId && new Date(o.original_start).getTime() === at;
+    if (old.some(same)) return old.map((o) => (same(o) ? { ...o, completed_at } : o));
+    return [
+      ...old,
+      { item_id: itemId, original_start: originalStart.toISOString(), cancelled: false, title: null, notes: null, start_at: null, end_at: null, completed_at },
+    ];
+  });
+}
 
 /**
  * Refetch item queries whenever anything changes in the database. One save

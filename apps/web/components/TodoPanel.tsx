@@ -16,13 +16,13 @@ import {
   inListFilter,
   listIdForNew,
   listLabel,
-  nextOpenOccurrence,
   openCountsByList,
   occurrenceOnDay,
   overdueTodos,
   parseQuickAdd,
   progressAt,
   shownProgress,
+  upcomingOccurrence,
   urgencyInfo,
   type ItemWithLinks,
   type ListFilter,
@@ -31,7 +31,7 @@ import {
   type TodoNode,
   type UrgencyLevel,
 } from "@ourly/core";
-import { createItem, keys, scheduleItem, setCompleted, setProgress, setUrgency, useClient, useTaskOverrides, useTodayTodos, useTodoLists, useTodos } from "@ourly/data";
+import { createItem, keys, scheduleItem, setCachedOccurrenceDone, setCompleted, setProgress, setUrgency, useClient, useTaskOverrides, useTodayTodos, useTodoLists, useTodos } from "@ourly/data";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "./Avatar";
@@ -43,7 +43,7 @@ import type { AppData } from "@/lib/useAppData";
 interface Actions {
   /** For a repeating to-do, `occ` is the occurrence shown; only it is checked off. */
   toggle: (i: ItemWithLinks, occ?: Occurrence | null) => void;
-  /** The occurrence a repeating top-level to-do shows (today's, or the next open one). */
+  /** The occurrence a repeating top-level to-do shows (today's, or the next one coming up). */
   occurrence: (i: ItemWithLinks) => Occurrence | null;
   open: (i: ItemWithLinks) => void;
   schedule: (i: ItemWithLinks) => void;
@@ -193,13 +193,13 @@ export function TodoPanel({ app, onEdit, show }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [move !== null]);
 
-  // Which occurrence each repeating to-do shows: today's on "Due today", else the next one not done.
+  // Which occurrence each repeating to-do shows: today's on "Due today", else the next one coming up.
   const occurrenceFor = useMemo(() => {
     const map = new Map<string, Occurrence | null>();
     const now = new Date();
     for (const t of allTasks ?? []) {
       if (!t.rrule || t.parent_id) continue;
-      map.set(t.id, tab === "today" ? occurrenceOnDay(t, overrides, now, app.tz) : nextOpenOccurrence(t, overrides, now, app.tz));
+      map.set(t.id, tab === "today" ? occurrenceOnDay(t, overrides, now, app.tz) : upcomingOccurrence(t, overrides, now, app.tz));
     }
     return map;
   }, [allTasks, overrides, tab, app.tz]);
@@ -213,7 +213,10 @@ export function TodoPanel({ app, onEdit, show }: {
     toggle: (item, occ) => {
       if (occ) {
         const done = !occ.completedAt;
-        void optimistic(item.id, {}, () => setCompleted(sb, item, done, occ.originalStart), done ? "check it off" : "un-check it");
+        void optimistic(item.id, {}, async () => {
+          await setCachedOccurrenceDone(qc, item.id, occ.originalStart, done);
+          await setCompleted(sb, item, done, occ.originalStart);
+        }, done ? "check it off" : "un-check it");
         return;
       }
       const done = !item.completed_at;
@@ -299,7 +302,7 @@ export function TodoPanel({ app, onEdit, show }: {
                 <h2 className="mb-1.5 flex items-center gap-2 px-1 text-sm font-semibold">
                   <span className="h-3 w-3 rounded-full" style={{ background: g.urgency.color }} />
                   {g.urgency.label}
-                  <span className="font-normal text-ink-muted">{g.todos.filter((t) => !t.item.completed_at).length}</span>
+                  <span className="font-normal text-ink-muted">{g.todos.filter((t) => { const o = actions.occurrence(t.item); return o ? !o.completedAt : !t.item.completed_at; }).length}</span>
                 </h2>
                 {g.todos.length === 0 ? (
                   <p className="rounded-md border border-dashed border-line px-3 py-2 text-xs text-ink-muted">
@@ -347,7 +350,7 @@ function TodoRow({ node, app, actions, depth, moving }: {
   node: TodoNode<ItemWithLinks>; app: AppData; actions: Actions; depth: number; moving?: boolean;
 }) {
   const { item } = node;
-  // A repeating to-do shows one occurrence (today's, or the next open one): its time and its check box.
+  // A repeating to-do shows one occurrence (today's, or the next one coming up): its time and its check box.
   const occ = depth === 0 ? actions.occurrence(item) : null;
   const done = occ ? !!occ.completedAt : !!item.completed_at;
   const { color, unknown, type } = app.colorFor(item.type_id);
@@ -387,9 +390,18 @@ function TodoRow({ node, app, actions, depth, moving }: {
     }
     return clampProgress(d.from + ((clientX - d.x) / width()) * 100);
   };
-  const finish = (clientX: number) => {
+  // The strip runs right under the check box, so a finger aiming for the box often lands here.
+  const checkboxColumn = 4 + depth * 24 + 52;
+  const finish = (clientX: number, touchTap = false) => {
     const d = drag.current;
     if (!d) return;
+    if (touchTap && !d.moved && clientX - rowRef.current!.getBoundingClientRect().left < checkboxColumn) {
+      drag.current = null;
+      setActive(false);
+      setDragValue(null);
+      actions.toggle(item, occ);
+      return;
+    }
     let value: number;
     if (d.moved) value = valueAt(clientX);
     else {
@@ -423,7 +435,10 @@ function TodoRow({ node, app, actions, depth, moving }: {
           ) : (
             <span className="w-5 shrink-0" />
           )}
-          <input type="checkbox" className="h-4 w-4 shrink-0" checked={done} onChange={() => actions.toggle(item, occ)} aria-label={`Done: ${item.title}`} />
+          {/* The label is a finger-sized target around the small box. */}
+          <label className="-mx-2 -my-2 flex shrink-0 cursor-pointer items-center self-stretch px-2">
+            <input type="checkbox" className="h-4 w-4" checked={done} onChange={() => actions.toggle(item, occ)} aria-label={`Done: ${item.title}`} />
+          </label>
           <button className="min-w-0 flex-1 text-left" onClick={() => actions.open(item)}>
             <span className={`block truncate text-sm ${done ? "text-ink-muted line-through" : "font-medium"}`}>{item.title}</span>
             <span className="flex flex-wrap items-center gap-x-2 text-xs text-ink-muted">
@@ -466,7 +481,7 @@ function TodoRow({ node, app, actions, depth, moving }: {
               setActive(true);
             }}
             onPointerMove={(e) => { if (drag.current) setDragValue(valueAt(e.clientX)); }}
-            onPointerUp={(e) => finish(e.clientX)}
+            onPointerUp={(e) => finish(e.clientX, e.pointerType === "touch")}
             onLostPointerCapture={(e) => finish(e.clientX)}
             onKeyDown={(e) => {
               const step = e.key === "ArrowRight" || e.key === "ArrowUp" ? 10 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -10 : 0;

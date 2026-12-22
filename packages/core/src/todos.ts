@@ -140,11 +140,13 @@ export function overdueTodos<T extends Item>(tasks: T[], now: Date, tz: string):
 
 /**
  * The occurrence of a repeating to-do that the list should show and check
- * off: the first one from `now`'s calendar day onward that isn't done yet
- * (today's if still open, else the next). Null for one-off items, or when
- * nothing is left within `horizonDays`.
+ * off: the first one from `now`'s calendar day onward, done or not. A ticked
+ * one stays put, crossed out, until its day has passed, so the check mark
+ * sticks and can be undone; skipping ahead to the next open one made every
+ * tick look ignored while quietly finishing future repeats. Null for one-off
+ * items, or when nothing is left within `horizonDays`.
  */
-export function nextOpenOccurrence(
+export function upcomingOccurrence(
   item: ItemWithLinks,
   overrides: OccurrenceOverride[],
   now: Date,
@@ -154,8 +156,7 @@ export function nextOpenOccurrence(
   if (!item.rrule) return null;
   const start = startOfDay(now, tz);
   const own = overrides.filter((o) => o.item_id === item.id);
-  const list = expandItems([item], own, { start, end: addDays(start, horizonDays, tz) });
-  return list.find((o) => !o.completedAt) ?? null;
+  return expandItems([item], own, { start, end: addDays(start, horizonDays, tz) })[0] ?? null;
 }
 
 /** Today's occurrence of a repeating to-do (done or not), or null. */

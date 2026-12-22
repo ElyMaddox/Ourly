@@ -8,17 +8,17 @@ import {
   clampProgress,
   formatDate,
   formatTime,
-  nextOpenOccurrence,
   occurrenceOnDay,
   progressAt,
   shownProgress,
+  upcomingOccurrence,
   urgencyInfo,
   type ItemWithLinks,
   type Occurrence,
   type TodoNode,
   type UrgencyLevel,
 } from "@ourly/core";
-import { deleteItem, keys, scheduleItem, setCompleted, setProgress, setUrgency, useClient, useTaskOverrides, useTodos } from "@ourly/data";
+import { deleteItem, keys, scheduleItem, setCachedOccurrenceDone, setCompleted, setProgress, setUrgency, useClient, useTaskOverrides, useTodos } from "@ourly/data";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useQueryClient } from "@tanstack/react-query";
@@ -33,7 +33,7 @@ import { Checkbox, Divider, Text } from "./ui";
 /**
  * Change a cached to-do right away, then save and refetch.
  * A repeating to-do shows (and ticks off) one occurrence: today's on "today"
- * lists, otherwise the next one that isn't done, same as the website.
+ * lists, otherwise the next one coming up, same as the website.
  */
 export function useTodoActions(tz: string, which: "today" | "next") {
   const sb = useClient();
@@ -45,7 +45,7 @@ export function useTodoActions(tz: string, which: "today" | "next") {
     const now = new Date();
     for (const t of tasks ?? []) {
       if (!t.rrule || t.parent_id) continue;
-      map.set(t.id, which === "today" ? occurrenceOnDay(t, overrides, now, tz) : nextOpenOccurrence(t, overrides, now, tz));
+      map.set(t.id, which === "today" ? occurrenceOnDay(t, overrides, now, tz) : upcomingOccurrence(t, overrides, now, tz));
     }
     return map;
   }, [tasks, overrides, which, tz]);
@@ -71,7 +71,10 @@ export function useTodoActions(tz: string, which: "today" | "next") {
         const done = !occ.completedAt;
         if (done) success();
         else tap();
-        void optimistic(item.id, {}, () => setCompleted(sb, item, done, occ.originalStart));
+        void optimistic(item.id, {}, async () => {
+          await setCachedOccurrenceDone(qc, item.id, occ.originalStart, done);
+          await setCompleted(sb, item, done, occ.originalStart);
+        });
         return;
       }
       const done = !item.completed_at;
