@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextOpenOccurrence, occurrenceOnDay, overdueTodos, type ItemWithLinks, type OccurrenceOverride } from "../src";
+import { occurrenceOnDay, overdueTodos, upcomingOccurrence, type ItemWithLinks, type OccurrenceOverride } from "../src";
 
 const tz = "America/Chicago";
 const now = new Date("2026-12-09T18:00:00Z"); // noon Dec 9 in Chicago
@@ -38,20 +38,30 @@ describe("repeating to-do occurrences", () => {
     ({ item_id: "d", original_start: iso, completed_at: "2026-12-09T15:00:00Z", cancelled: false, title: null, start_at: null, end_at: null }) as OccurrenceOverride;
 
   it("shows today's occurrence while it is open", () => {
-    expect(nextOpenOccurrence(daily, [], now, tz)?.start.toISOString()).toBe("2026-12-09T14:00:00.000Z");
+    expect(upcomingOccurrence(daily, [], now, tz)?.start.toISOString()).toBe("2026-12-09T14:00:00.000Z");
   });
-  it("moves on to tomorrow once today's is checked off", () => {
+  it("keeps today's occurrence, checked off, until its day has passed", () => {
     const o = [done("2026-12-09T14:00:00.000Z")];
-    expect(nextOpenOccurrence(daily, o, now, tz)?.start.toISOString()).toBe("2026-12-10T14:00:00.000Z");
-    expect(occurrenceOnDay(daily, o, now, tz)?.completedAt).not.toBeNull();
+    const shown = upcomingOccurrence(daily, o, now, tz);
+    expect(shown?.start.toISOString()).toBe("2026-12-09T14:00:00.000Z");
+    expect(shown?.completedAt).not.toBeNull();
+    const tomorrow = upcomingOccurrence(daily, o, new Date("2026-12-10T18:00:00Z"), tz);
+    expect(tomorrow?.start.toISOString()).toBe("2026-12-10T14:00:00.000Z");
+    expect(tomorrow?.completedAt).toBeNull();
+  });
+  it("keeps a monthly to-do ticked early on that month instead of skipping ahead", () => {
+    const rent = task({ id: "d", rrule: "FREQ=MONTHLY", due_at: "2026-11-14T06:00:00Z", all_day: true });
+    const shown = upcomingOccurrence(rent, [done("2026-12-14T06:00:00.000Z")], now, tz);
+    expect(shown?.start.toISOString()).toBe("2026-12-14T06:00:00.000Z");
+    expect(shown?.completedAt).not.toBeNull();
   });
   it("ignores other items' overrides and one-off items", () => {
     const other = { ...done("2026-12-09T14:00:00.000Z"), item_id: "zzz" };
-    expect(nextOpenOccurrence(daily, [other], now, tz)?.start.toISOString()).toBe("2026-12-09T14:00:00.000Z");
-    expect(nextOpenOccurrence(task({ due_at: "2026-12-09T15:00:00Z" }), [], now, tz)).toBeNull();
+    expect(upcomingOccurrence(daily, [other], now, tz)?.start.toISOString()).toBe("2026-12-09T14:00:00.000Z");
+    expect(upcomingOccurrence(task({ due_at: "2026-12-09T15:00:00Z" }), [], now, tz)).toBeNull();
   });
   it("returns null once a counted series is used up", () => {
     const short = { ...daily, rrule: "FREQ=DAILY;COUNT=2" };
-    expect(nextOpenOccurrence(short, [], now, tz)).toBeNull();
+    expect(upcomingOccurrence(short, [], now, tz)).toBeNull();
   });
 });
