@@ -40,9 +40,9 @@ import {
   type ShoppingListId,
 } from "@ourly/data";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { scanRecipePhotos } from "@/lib/recipeScan";
+import { useEffect, useMemo, useState } from "react";
 import { useAppData } from "@/lib/useAppData";
+import { ScanSheet } from "./ScanSheet";
 
 // Same choice as the Shopping tab, so meals and the list they feed line up.
 const LIST_KEY = "ourly.shoppingList";
@@ -128,22 +128,7 @@ function MealList({ listId, meals, lists }: { listId: ShoppingListId; meals: Mea
   const [notice, setNotice] = useState<{ text: string; listId: string } | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [scanned, setScanned] = useState<ScannedRecipe | null>(null);
-  const [scanning, setScanning] = useState(false);
-  const photoInput = useRef<HTMLInputElement>(null);
-
-  async function scan(files: File[]) {
-    if (!files.length) return;
-    setError(null);
-    setScanning(true);
-    try {
-      setScanned(await scanRecipePhotos(files));
-      setEditing("new");
-    } catch (e) {
-      fail(e);
-    } finally {
-      setScanning(false);
-    }
-  }
+  const [scanOpen, setScanOpen] = useState(false);
 
   const shown = useMemo(() => sortMeals(searchMeals(meals, query), sort), [meals, query, sort]);
   const chosen = meals.filter((m) => selected.has(m.id));
@@ -181,13 +166,10 @@ function MealList({ listId, meals, lists }: { listId: ShoppingListId; meals: Mea
     <>
       <div className="flex flex-wrap items-center gap-2">
         <button className="btn-primary" onClick={() => { setScanned(null); setEditing("new"); }}>+ New meal</button>
-        <button className="btn" disabled={scanning} onClick={() => photoInput.current?.click()}
-          title="Take or pick a photo of a recipe card and fill in the meal for you">
-          {scanning ? "Reading recipe…" : "📷 Scan a recipe card"}
+        <button className="btn" onClick={() => { setError(null); setScanOpen(true); }}
+          title="Take or pick photos of a recipe card and fill in the meal for you">
+          📷 Scan a recipe
         </button>
-        {/* No capture attribute: phones offer both the camera and the photo library. */}
-        <input ref={photoInput} type="file" accept="image/*" multiple hidden
-          onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; void scan(files); }} />
         {meals.length > 1 && <button className="btn" onClick={surprise} title="Pick a meal at random">🎲 What's for dinner?</button>}
         <Link href="/shopping" className="btn-ghost ml-auto text-ink-muted">🛒 Shopping list</Link>
       </div>
@@ -199,18 +181,13 @@ function MealList({ listId, meals, lists }: { listId: ShoppingListId; meals: Mea
         </p>
       )}
       {error && <p className="rounded-md bg-red-50 p-2 text-sm text-red-700">{error}</p>}
-      {scanning && (
-        <p className="rounded-md bg-accent-soft p-2 text-sm text-accent" role="status">
-          Reading your recipe. Handwriting can take up to half a minute…
-        </p>
-      )}
 
       {meals.length === 0 ? (
         <div className="py-12 text-center text-sm text-ink-muted">
           <p className="mb-1 text-3xl">🍽️</p>
           <p>No meal ideas yet. Add the dinners you make (or want to try).</p>
           <p className="mt-1 text-xs">A recipe is optional. List the ingredients and you can send them to the shopping list in one tap.</p>
-          <p className="mt-1 text-xs">Have recipe cards? Tap “Scan a recipe card” and snap a photo (front and back is fine).</p>
+          <p className="mt-1 text-xs">Have recipe cards? Tap “Scan a recipe” and add a photo of each side or page.</p>
         </div>
       ) : (
         <>
@@ -252,6 +229,9 @@ function MealList({ listId, meals, lists }: { listId: ShoppingListId; meals: Mea
           </div>
         </div>
       )}
+
+      {scanOpen && <ScanSheet onClose={() => setScanOpen(false)}
+        onScanned={(r) => { setScanOpen(false); setScanned(r); setEditing("new"); }} />}
 
       {editing && <MealEditor meal={editing === "new" ? null : editing} draft={editing === "new" ? scanned : null}
         busy={create.isPending || update.isPending}
