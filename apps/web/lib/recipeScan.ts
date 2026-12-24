@@ -2,11 +2,20 @@
 import { MAX_SCAN_IMAGES, type ScanImage, type ScannedRecipe } from "@ourly/core";
 import { getSupabase } from "./supabase";
 
-/** Longest side sent to the model. Enough to read handwriting, small enough for Vercel's 4.5 MB body limit. */
-const MAX_SIDE = 1600;
+/**
+ * Vercel caps a request body at 4.5 MB. Photos are shrunk to JPEG, and if
+ * several together are still too big they are shrunk again, smaller.
+ * 1600 px is enough to read handwriting; 1200 px still reads a card well.
+ */
+const BODY_BUDGET = 3_900_000;
+const SIZES = [
+  { side: 1600, quality: 0.85 },
+  { side: 1280, quality: 0.8 },
+  { side: 1024, quality: 0.72 },
+];
 
 /** Shrink a photo to a JPEG (keeping the camera's rotation) and return it as base64. */
-async function shrink(file: File): Promise<ScanImage> {
+async function shrink(file: File, { side: MAX_SIDE, quality }: { side: number; quality: number }): Promise<ScanImage> {
   let bitmap: ImageBitmap;
   try {
     bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
@@ -21,7 +30,7 @@ async function shrink(file: File): Promise<ScanImage> {
   if (!ctx) throw new Error("This browser can't prepare the photo");
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
-  const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+  const dataUrl = canvas.toDataURL("image/jpeg", quality);
   return { media_type: "image/jpeg", data: dataUrl.slice(dataUrl.indexOf(",") + 1) };
 }
 
@@ -29,7 +38,11 @@ async function shrink(file: File): Promise<ScanImage> {
 export async function scanRecipePhotos(files: File[]): Promise<ScannedRecipe> {
   if (!files.length) throw new Error("Pick a photo of the recipe");
   if (files.length > MAX_SCAN_IMAGES) throw new Error(`Pick up to ${MAX_SCAN_IMAGES} photos`);
-  const images = await Promise.all(files.map(shrink));
+  let images: ScanImage[] = [];
+  for (const size of SIZES) {
+    images = await Promise.all(files.map((f) => shrink(f, size)));
+    if (images.reduce((n, img) => n + img.data.length, 0) <= BODY_BUDGET) break;
+  }
   const { data } = await getSupabase().auth.getSession();
   const token = data.session?.access_token;
   if (!token) throw new Error("Not signed in");

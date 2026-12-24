@@ -24,14 +24,14 @@ export const SCAN_MEDIA_TYPES = ["image/jpeg", "image/png", "image/webp"] as con
 export type ScanMediaType = (typeof SCAN_MEDIA_TYPES)[number];
 
 /** Front and back of a card, or a recipe that runs over a few pages. */
-export const MAX_SCAN_IMAGES = 4;
+export const MAX_SCAN_IMAGES = 6;
 /**
  * Per photo, as base64 characters. Vercel caps a request body at 4.5 MB, so
  * the browser shrinks photos (about 1600 px, JPEG) well under this first.
  */
 export const MAX_SCAN_IMAGE_CHARS = 1_500_000;
 
-export const RECIPE_SCAN_PROMPT = `You are reading photos of a recipe: a handwritten or printed recipe card, a cookbook page, or a screenshot. All photos belong to the same recipe (for example the front and back of one card).
+export const RECIPE_SCAN_PROMPT = `You are reading photos of a recipe: a handwritten or printed recipe card, a cookbook page, or a screenshot. All photos belong to the same recipe: for example the front and back of one card, or several pages. They may be in any order and may overlap; combine them into one recipe, putting the ingredients and steps in the recipe's own order and writing anything that appears in two photos only once.
 
 Transcribe it faithfully into the JSON fields:
 - name: the recipe's title. If there is none, give a short plain name for the dish.
