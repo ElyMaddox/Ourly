@@ -2,10 +2,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { MfaGate } from "@/components/MfaGate";
 import { getSupabase } from "@/lib/supabase";
 
 /** Landing page for the emailed reset link: Supabase signs the user in from the URL, then they pick a new password. */
-export default function ResetPasswordPage() {
+function ResetPassword() {
   const router = useRouter();
   const [ready, setReady] = useState<boolean | null>(null);
   const [pw, setPw] = useState("");
@@ -72,4 +73,9 @@ export default function ResetPasswordPage() {
       </div>
     </main>
   );
+}
+
+/** Supabase only changes the password of an account with two-step sign-in after a code, so ask for it first. */
+export default function ResetPasswordPage() {
+  return <MfaGate><ResetPassword /></MfaGate>;
 }

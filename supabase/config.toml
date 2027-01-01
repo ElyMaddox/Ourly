@@ -7,3 +7,9 @@ schemas = ["public"]
 [auth]
 site_url = "http://localhost:3000"
 additional_redirect_urls = ["http://localhost:3000/auth/callback"]
+
+
+# Two-step sign-in with authenticator apps (on by default in hosted projects).
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true

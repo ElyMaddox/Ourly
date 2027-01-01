@@ -32,14 +32,14 @@ function Themed({ children }: { children: ReactNode }) {
 }
 
 function Navigator() {
-  const { session, loading } = useAuth();
+  const { session, needsCode, loading } = useAuth();
   const theme = useTheme();
   const c = theme.colors;
   useEffect(() => {
     if (!loading) void SplashScreen.hideAsync();
   }, [loading]);
   if (loading) return null;
-  const signedIn = !!session;
+  const signedIn = !!session && !needsCode;
   return (
     <>
       <StatusBar style={theme.dark ? "light" : "dark"} />
@@ -59,7 +59,10 @@ function Navigator() {
           <Stack.Screen name="join/[code]" options={{ headerShown: true, title: "Join a family" }} />
           <Stack.Screen name="gym/workout" options={{ headerShown: true, title: "Workout", headerBackTitle: "Gym" }} />
         </Stack.Protected>
-        <Stack.Protected guard={!signedIn}>
+        <Stack.Protected guard={needsCode}>
+          <Stack.Screen name="verify" />
+        </Stack.Protected>
+        <Stack.Protected guard={!session}>
           <Stack.Screen name="login" />
         </Stack.Protected>
       </Stack>

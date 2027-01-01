@@ -1,4 +1,4 @@
-/** Settings, same as the website: theme, profile, event type colors, custom types, password, sign out. */
+/** Settings, same as the website: theme, profile, event type colors, custom types, two-step sign-in, password, sign out. */
 import type { Profile } from "@ourly/core";
 import { createCustomType, deleteCustomType, keys, setTypeColor, updateMyProfile, useClient } from "@ourly/data";
 import { themes, type Theme } from "@ourly/theme";
@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Alert, Modal, FlatList, Pressable, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Avatar } from "@/components/Avatar";
+import { MfaSettings } from "@/components/MfaSettings";
 import { Screen } from "@/components/Screen";
 import { Swatches } from "@/components/Swatches";
 import { Button, Card, Divider, Field, Row, SectionLabel, Text } from "@/components/ui";
@@ -413,6 +414,8 @@ export default function Settings() {
           </Card>
         </View>
       )}
+
+      <MfaSettings />
 
       <ChangePassword />
 

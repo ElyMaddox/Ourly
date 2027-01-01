@@ -7,6 +7,7 @@ import { getSupabase } from "@/lib/supabase";
 import { useAppData } from "@/lib/useAppData";
 import { ThemePicker } from "@/components/ThemePicker";
 import { NotificationSettings } from "@/components/NotificationSettings";
+import { MfaSettings } from "@/components/MfaSettings";
 import { TabSettings } from "@/components/TabSettings";
 import { disablePush } from "@/lib/push";
 
@@ -204,6 +205,8 @@ export default function SettingsPage() {
       )}
 
       <NotificationSettings />
+
+      <MfaSettings />
 
       <ChangePassword />
 
