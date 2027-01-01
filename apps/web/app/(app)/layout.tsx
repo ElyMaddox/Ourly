@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 import { Avatar } from "@/components/Avatar";
+import { MfaGate } from "@/components/MfaGate";
 import { applyTheme } from "@/lib/theme";
 import { registerServiceWorker } from "@/lib/push";
 
@@ -63,5 +64,5 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   if (state !== "in") {
     return <div className="flex h-full items-center justify-center text-sm text-ink-muted">Loading…</div>;
   }
-  return <Shell>{children}</Shell>;
+  return <MfaGate><Shell>{children}</Shell></MfaGate>;
 }

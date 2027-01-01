@@ -7,7 +7,7 @@
  * PLAID_ENV (sandbox | production), SUPABASE_SERVICE_ROLE_KEY.
  */
 import { createClient } from "@supabase/supabase-js";
-import { connectionStatusFor, dateKey, plaidAccountToRow, type PlaidAccountLike } from "@ourly/core";
+import { connectionStatusFor, dateKey, needsMfaCode, plaidAccountToRow, type PlaidAccountLike } from "@ourly/core";
 import type { Database, OurlyClient } from "@ourly/data";
 import { NextResponse } from "next/server";
 
@@ -75,6 +75,8 @@ export async function requireUser(req: Request): Promise<{ id: string }> {
   if (!token) throw new HttpError(401, "Not signed in");
   const { data, error } = await adminClient().auth.getUser(token);
   if (error || !data.user) throw new HttpError(401, "Not signed in");
+  // The service role skips the database's two-step check, so make it here.
+  if (needsMfaCode(token, data.user.factors)) throw new HttpError(403, "Enter your two-step sign-in code first");
   return { id: data.user.id };
 }
 
